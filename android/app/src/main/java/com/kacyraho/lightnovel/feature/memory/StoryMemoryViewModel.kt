@@ -2,6 +2,7 @@ package com.kacyraho.lightnovel.feature.memory
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kacyraho.lightnovel.core.util.runCatchingCancellable
 import com.kacyraho.lightnovel.data.glossary.GlossaryEntry
 import com.kacyraho.lightnovel.data.glossary.GlossaryStore
 import com.kacyraho.lightnovel.data.local.BookEntity
@@ -14,11 +15,14 @@ import com.kacyraho.lightnovel.data.story.StoryMemory
 import com.kacyraho.lightnovel.data.story.StoryMemoryService
 import com.kacyraho.lightnovel.data.story.StoryMemoryStore
 import com.kacyraho.lightnovel.data.story.StoryStyle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class StoryMemoryUiState(
     val loading: Boolean = true,
@@ -42,37 +46,39 @@ class StoryMemoryViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow(StoryMemoryUiState())
     val state: StateFlow<StoryMemoryUiState> = _state.asStateFlow()
+    private val saveMutex = Mutex()
 
     init {
-        viewModelScope.launch { load() }
+        viewModelScope.launch(Dispatchers.IO) { load() }
     }
 
     fun refresh() {
-        viewModelScope.launch { load() }
+        viewModelScope.launch(Dispatchers.IO) { load() }
     }
 
     private suspend fun load() {
-        val book = repository.book(bookId)
-        if (book == null) {
-            _state.value = _state.value.copy(loading = false, error = "书不存在")
-            return
+        saveMutex.withLock {
+            val book = repository.book(bookId)
+            if (book == null) {
+                _state.value = _state.value.copy(loading = false, error = "书不存在")
+                return
+            }
+            knowledgeExtractionService?.pruneGenericGlossary(book)
+            val chapters = repository.observeChapters(bookId).first()
+            val memory = storyStore.load(book.storageDir, book.id, book.title)
+            val legacy = legacyGlossaryStore?.load()?.entries.orEmpty()
+            _state.value = _state.value.copy(
+                loading = false,
+                book = book,
+                chapters = chapters,
+                memory = memory,
+                legacyGlossaryCount = legacy.size,
+                error = null,
+            )
         }
-        knowledgeExtractionService?.pruneGenericGlossary(book)
-        val chapters = repository.observeChapters(bookId).first()
-        val memory = storyStore.load(book.storageDir, book.id, book.title)
-        val legacy = legacyGlossaryStore?.load()?.entries.orEmpty()
-        _state.value = _state.value.copy(
-            loading = false,
-            book = book,
-            chapters = chapters,
-            memory = memory,
-            legacyGlossaryCount = legacy.size,
-            error = null,
-        )
     }
 
     fun saveGlossary(source: String, target: String, aliases: List<String>) {
-        val book = _state.value.book ?: return
         if (source.isBlank() || target.isBlank()) return
         val entry = GlossaryEntry(
             id = source.trim(),
@@ -80,20 +86,18 @@ class StoryMemoryViewModel(
             target = target.trim(),
             aliases = aliases.map(String::trim).filter(String::isNotBlank),
         )
-        persist(
-            _state.value.memory.copy(
-                glossary = _state.value.memory.glossary
+        persist { memory ->
+            memory.copy(
+                glossary = memory.glossary
                     .filterNot { it.id == entry.id || it.source == entry.source } + entry,
-            ),
-        )
+            )
+        }
     }
 
     fun deleteGlossary(id: String) {
-        persist(
-            _state.value.memory.copy(
-                glossary = _state.value.memory.glossary.filterNot { it.id == id },
-            ),
-        )
+        persist { memory ->
+            memory.copy(glossary = memory.glossary.filterNot { it.id == id })
+        }
     }
 
     fun saveCharacter(card: CharacterCard) {
@@ -103,40 +107,35 @@ class StoryMemoryViewModel(
             source = card.source.trim(),
             target = card.target.trim(),
         )
-        val current = _state.value.memory.characters
-        val updated = current.filterNot {
-            it.id == clean.id || it.source == clean.source
-        } + clean
-        persist(_state.value.memory.copy(characters = updated))
+        persist { memory ->
+            val updated = memory.characters.filterNot {
+                it.id == clean.id || it.source == clean.source
+            } + clean
+            memory.copy(characters = updated)
+        }
     }
 
     fun deleteCharacter(id: String) {
-        persist(
-            _state.value.memory.copy(
-                characters = _state.value.memory.characters.filterNot { it.id == id },
-            ),
-        )
+        persist { memory ->
+            memory.copy(characters = memory.characters.filterNot { it.id == id })
+        }
     }
 
     fun saveStyle(style: StoryStyle) {
-        persist(_state.value.memory.copy(style = style))
+        persist { memory -> memory.copy(style = style) }
     }
 
     fun addLesson(text: String) {
         if (text.isBlank()) return
-        persist(
-            _state.value.memory.copy(
-                lessons = (_state.value.memory.lessons + text.trim()).distinct(),
-            ),
-        )
+        persist { memory ->
+            memory.copy(lessons = (memory.lessons + text.trim()).distinct())
+        }
     }
 
     fun deleteLesson(text: String) {
-        persist(
-            _state.value.memory.copy(
-                lessons = _state.value.memory.lessons.filterNot { it == text },
-            ),
-        )
+        persist { memory ->
+            memory.copy(lessons = memory.lessons.filterNot { it == text })
+        }
     }
 
     fun importLegacyGlossary() {
@@ -146,19 +145,23 @@ class StoryMemoryViewModel(
             _state.value = _state.value.copy(error = "旧全局术语表是空的")
             return
         }
-        val saved = storyStore.importLegacy(book.storageDir, book.id, book.title, legacy)
-        _state.value = _state.value.copy(
-            memory = saved,
-            message = "已导入 ${legacy.entries.size} 条旧术语（仅本书）",
-            error = null,
-        )
+        viewModelScope.launch(Dispatchers.IO) {
+            saveMutex.withLock {
+                val saved = storyStore.importLegacy(book.storageDir, book.id, book.title, legacy)
+                _state.value = _state.value.copy(
+                    memory = saved,
+                    message = "已导入 ${legacy.entries.size} 条旧术语（仅本书）",
+                    error = null,
+                )
+            }
+        }
     }
 
     fun rebuildKnowledge() {
         val book = _state.value.book ?: return
         val service = knowledgeExtractionService ?: return
         if (_state.value.busy) return
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             _state.value = _state.value.copy(
                 busy = true,
                 message = "正在重建已译章节资料…",
@@ -185,13 +188,13 @@ class StoryMemoryViewModel(
     fun scanCharacters() {
         val book = _state.value.book ?: return
         if (_state.value.busy) return
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             _state.value = _state.value.copy(
                 busy = true,
                 message = "正在扫描人物…",
                 error = null,
             )
-            val found = runCatching {
+            val found = runCatchingCancellable {
                 storyService.extractCharacters(book, _state.value.chapters)
             }.getOrElse {
                 _state.value = _state.value.copy(
@@ -212,14 +215,14 @@ class StoryMemoryViewModel(
     fun scanNames() {
         val book = _state.value.book ?: return
         if (_state.value.busy) return
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             _state.value = _state.value.copy(
                 busy = true,
                 message = "正在检查译名…",
                 error = null,
                 suggestions = emptyList(),
             )
-            val found = runCatching {
+            val found = runCatchingCancellable {
                 storyService.scanNames(book, _state.value.chapters)
             }.getOrElse {
                 _state.value = _state.value.copy(
@@ -238,21 +241,26 @@ class StoryMemoryViewModel(
 
     fun applySuggestions() {
         val book = _state.value.book ?: return
-        if (_state.value.suggestions.isEmpty()) return
-        val memory = storyService.applySuggestions(book, _state.value.suggestions)
-        _state.value = _state.value.copy(
-            memory = memory,
-            suggestions = emptyList(),
-            message = "已写入术语表/人物卡；相关译文会标记为过期",
-        )
+        val suggestions = _state.value.suggestions
+        if (suggestions.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            saveMutex.withLock {
+                val memory = storyService.applySuggestions(book, suggestions)
+                _state.value = _state.value.copy(
+                    memory = memory,
+                    suggestions = emptyList(),
+                    message = "已写入术语表/人物卡；相关译文会标记为过期",
+                )
+            }
+        }
     }
 
     fun regenerateSummary(index: Int) {
         val book = _state.value.book ?: return
         if (_state.value.busy) return
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             _state.value = _state.value.copy(busy = true, message = "正在生成第 $index 话梗概…")
-            val summary = runCatching {
+            val summary = runCatchingCancellable {
                 storyService.generateSummary(book, index, force = true)
             }.getOrNull()
             val memory = storyStore.load(book.storageDir, book.id, book.title)
@@ -269,9 +277,18 @@ class StoryMemoryViewModel(
         _state.value = _state.value.copy(message = null, error = null)
     }
 
-    private fun persist(memory: StoryMemory) {
+    private fun persist(transform: (StoryMemory) -> StoryMemory) {
         val book = _state.value.book ?: return
-        val saved = storyStore.save(book.storageDir, memory)
-        _state.value = _state.value.copy(memory = saved, message = "已保存", error = null)
+        viewModelScope.launch(Dispatchers.IO) {
+            saveMutex.withLock {
+                val current = storyStore.load(book.storageDir, book.id, book.title)
+                val saved = storyStore.save(book.storageDir, transform(current))
+                _state.value = _state.value.copy(
+                    memory = saved,
+                    message = "已保存",
+                    error = null,
+                )
+            }
+        }
     }
 }

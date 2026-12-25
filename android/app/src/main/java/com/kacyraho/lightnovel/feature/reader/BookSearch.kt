@@ -5,6 +5,7 @@ import com.kacyraho.lightnovel.core.text.Paragraphs
 import com.kacyraho.lightnovel.data.local.BookEntity
 import com.kacyraho.lightnovel.data.local.ChapterEntity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 internal data class TextHit(
@@ -60,6 +61,7 @@ class BookSearchService(
         if (query.isBlank() || limit <= 0) return@withContext emptyList()
         val out = mutableListOf<BookSearchHit>()
         for (chapter in chapters) {
+            ensureActive()
             if (out.size >= limit) break
             val preferred = if (preferTranslated) {
                 contentStore.readZh(book.storageDir, chapter.idx)

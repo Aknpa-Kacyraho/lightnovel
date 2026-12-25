@@ -1,6 +1,7 @@
 package com.kacyraho.lightnovel.data.translation
 
 import com.kacyraho.lightnovel.core.settings.TranslationMode
+import kotlinx.coroutines.CancellationException
 
 data class CalibrationResult(
     val mode: TranslationMode,
@@ -161,7 +162,9 @@ class TranslationCalibrator {
                 maxTokens = maxTokens,
                 temperature = 0.2,
             )
-        } catch (error: Throwable) {
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
             return failureFrom(error)
         }
         val latency = (System.nanoTime() - started) / 1_000_000
@@ -221,7 +224,9 @@ class TranslationCalibrator {
                 maxTokens = maxTokens,
                 temperature = 0.2,
             )
-        } catch (error: Throwable) {
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
             return failureFrom(error)
         }
         val latency = (System.nanoTime() - started) / 1_000_000
@@ -253,7 +258,7 @@ class TranslationCalibrator {
         )
     }
 
-    private fun failureFrom(error: Throwable): Attempt {
+    private fun failureFrom(error: Exception): Attempt {
         val translation = error as? TranslationException
         val message = translation?.message ?: error.message ?: "请求失败"
         val fatal = translation == null ||

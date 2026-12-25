@@ -184,11 +184,12 @@ interface LibraryDao {
         """
         UPDATE chapters
         SET status = 'failed',
+            last_error = :lastError,
             updated_at = :updatedAt
         WHERE status = 'translating'
         """,
     )
-    suspend fun resetInterruptedTranslations(updatedAt: String): Int
+    suspend fun resetInterruptedTranslations(updatedAt: String, lastError: String): Int
 
     @Query("SELECT * FROM chapters WHERE book_id = :bookId ORDER BY idx")
     suspend fun chapters(bookId: String): List<ChapterEntity>

@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kacyraho.lightnovel.reader.engine.ReaderTheme
 import java.time.Instant
@@ -229,6 +230,7 @@ private fun formatTime(value: String): String = runCatching {
 fun ReaderTopBar(
     bookTitle: String,
     chapterTitle: String,
+    kind: String = "raw",
     fontSizeSp: Float,
     status: TranslationStatus,
     hasTranslation: Boolean,
@@ -280,10 +282,13 @@ fun ReaderTopBar(
                 maxLines = 1,
             )
             Text(
-                text = chapterTitle,
+                text = listOf(kindLabel(kind), chapterTitle)
+                    .filter(String::isNotBlank)
+                    .joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = secondaryColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         TranslationMenu(
@@ -321,9 +326,10 @@ fun ReaderTopBar(
 @Composable
 fun ReaderBottomBar(
     pageLabel: String?,
-    chapterIndex: Int,
-    chapterCount: Int,
-    kind: String,
+    chapterPosition: Int,
+    chapterTotal: Int,
+    prevEnabled: Boolean,
+    nextEnabled: Boolean,
     textColor: Color,
     secondaryColor: Color,
     onPrev: () -> Unit,
@@ -368,22 +374,35 @@ fun ReaderBottomBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onPrev, enabled = chapterIndex > 1, colors = buttonColors) {
+            TextButton(onClick = onPrev, enabled = prevEnabled, colors = buttonColors) {
                 Text("上一章")
             }
             TextButton(onClick = onToc, colors = buttonColors) { Text("目录") }
-            Text(
-                text = listOfNotNull(
-                    pageLabel,
-                    if (chapterCount > 0) "$chapterIndex/$chapterCount" else null,
-                    kindLabel(kind),
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.labelSmall,
-                color = secondaryColor,
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (pageLabel != null) {
+                    Text(
+                        text = pageLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = textColor,
+                        maxLines = 1,
+                    )
+                }
+                if (chapterTotal > 0 && chapterPosition > 0) {
+                    Text(
+                        text = "第 $chapterPosition 章 · 共 $chapterTotal 章",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = secondaryColor,
+                        maxLines = 1,
+                    )
+                }
+            }
             TextButton(
                 onClick = onNext,
-                enabled = chapterCount > 0 && chapterIndex < chapterCount,
+                enabled = nextEnabled,
                 colors = buttonColors,
             ) {
                 Text("下一章")
@@ -427,7 +446,7 @@ private fun ReaderSeekBar(
             valueRange = 0f..1f,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(20.dp)
+                .height(44.dp)
                 .padding(horizontal = 8.dp),
             thumb = {
                 Box(

@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kacyraho.lightnovel.core.util.discardCreatedDocument
+import com.kacyraho.lightnovel.core.util.runCatchingCancellable
 import com.kacyraho.lightnovel.data.download.BookDownloadScheduler
 import com.kacyraho.lightnovel.data.export.EpubExporter
 import com.kacyraho.lightnovel.data.local.BookEntity
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -92,20 +94,20 @@ class ChapterListViewModel(
             }
         }
         viewModelScope.launch {
-            runCatching {
+            runCatchingCancellable {
                 val book = repository.book(bookId)
                 val detail = book
                     ?.takeIf { !it.local }
                     ?.let { online ->
-                        runCatching {
+                        runCatchingCancellable {
                             onlineBookService.detail(online, force = true)
                         }.getOrElse {
                             // Offline / rate limited: keep showing the cached catalog.
-                            runCatching { onlineBookService.detail(online) }.getOrNull()
+                            runCatchingCancellable { onlineBookService.detail(online) }.getOrNull()
                         }
                     }
                 val sync = if (book != null && detail != null) {
-                    runCatching { onlineBookService.syncCatalog(book, detail) }.getOrNull()
+                    runCatchingCancellable { onlineBookService.syncCatalog(book, detail) }.getOrNull()
                 } else {
                     null
                 }
@@ -139,8 +141,8 @@ class ChapterListViewModel(
                 _state.value = loaded.copy(translationQueue = _state.value.translationQueue)
                 val book = loaded.book
                 if (book != null && !book.local) {
-                    viewModelScope.launch {
-                        val summary = runCatching {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val summary = runCatchingCancellable {
                             metadataService?.translateSummary(book, loaded.detail)
                         }.getOrNull()
                         if (summary != null) {
@@ -168,18 +170,22 @@ class ChapterListViewModel(
                                 },
                             )
                         }
-                        if (loaded.chapters.any { it.titleZh.isNullOrBlank() }) {
-                            val titles = runCatching {
-                                metadataService?.translateChapterTitles(book, loaded.chapters)
+                        val missing = loaded.chapters.filter { it.titleZh.isNullOrBlank() }
+                        if (missing.isNotEmpty()) {
+                            val titles = runCatchingCancellable {
+                                metadataService?.translateChapterTitles(book, missing)
                             }.getOrNull().orEmpty()
-                            if (titles.any(String::isNotBlank)) {
+                            val byIndex = missing.mapIndexedNotNull { index, chapter ->
+                                titles.getOrNull(index)
+                                    ?.takeIf(String::isNotBlank)
+                                    ?.let { chapter.idx to it }
+                            }.toMap()
+                            if (byIndex.isNotEmpty()) {
                                 _state.value = _state.value.copy(
-                                    chapters = loaded.chapters.mapIndexed { index, chapter ->
-                                        chapter.copy(
-                                            titleZh = titles.getOrNull(index)
-                                                ?.ifBlank { chapter.titleZh }
-                                                ?: chapter.titleZh,
-                                        )
+                                    chapters = _state.value.chapters.map { chapter ->
+                                        byIndex[chapter.idx]
+                                            ?.let { chapter.copy(titleZh = it) }
+                                            ?: chapter
                                     },
                                 )
                             }
@@ -255,8 +261,8 @@ class ChapterListViewModel(
         val service = metadataService ?: return
         val missing = chapters.filter { it.titleZh.isNullOrBlank() }
         if (missing.isEmpty()) return
-        viewModelScope.launch {
-            val titles = runCatching {
+        viewModelScope.launch(Dispatchers.IO) {
+            val titles = runCatchingCancellable {
                 service.translateChapterTitles(book, missing)
             }.getOrNull().orEmpty()
             if (titles.none(String::isNotBlank)) return@launch
@@ -278,7 +284,7 @@ class ChapterListViewModel(
         val current = _state.value
         val book = current.book ?: return
         viewModelScope.launch {
-            runCatching { repository.setFavorite(book.id, !current.favorite) }
+            runCatchingCancellable { repository.setFavorite(book.id, !current.favorite) }
                 .onSuccess {
                     _state.value = _state.value.copy(
                         favorite = !current.favorite,
@@ -325,12 +331,12 @@ class ChapterListViewModel(
                 error = null,
                 message = null,
             )
-            runCatching {
+            runCatchingCancellable {
                 val chapters = _state.value.chapters
                 var done = 0
                 var failed = 0
                 for (chapter in chapters) {
-                    val ok = runCatching {
+                    val ok = runCatchingCancellable {
                         onlineBookService.ensureChapter(book, chapter.idx)
                     }.getOrDefault(false)
                     if (ok) done++ else failed++

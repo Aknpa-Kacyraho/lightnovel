@@ -16,10 +16,15 @@ class SafStager(
         val safeName = File(displayName).name.ifBlank { "import.zip" }
         val dir = File(context.cacheDir, "imports").apply { mkdirs() }
         val dest = File(dir, "${System.currentTimeMillis()}-$safeName")
-        val input = context.contentResolver.openInputStream(uri)
-            ?: error("无法打开选择的文件")
-        input.use { source ->
-            dest.outputStream().use { target -> source.copyTo(target) }
+        try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: error("无法打开选择的文件")
+            input.use { source ->
+                dest.outputStream().use { target -> source.copyTo(target) }
+            }
+        } catch (error: Throwable) {
+            dest.delete()
+            throw error
         }
         dest.toPath()
     }

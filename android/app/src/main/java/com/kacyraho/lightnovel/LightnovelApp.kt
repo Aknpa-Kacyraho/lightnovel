@@ -2,8 +2,6 @@ package com.kacyraho.lightnovel
 
 import android.app.Application
 import java.time.Instant
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class LightnovelApp : Application() {
@@ -13,9 +11,12 @@ class LightnovelApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        CoroutineScope(Dispatchers.IO).launch {
+        container.appScope.launch {
             container.database.libraryDao()
-                .resetInterruptedTranslations(Instant.now().toString())
+                .resetInterruptedTranslations(
+                    updatedAt = Instant.now().toString(),
+                    lastError = "上次翻译被中断，可以重试",
+                )
         }
     }
 }

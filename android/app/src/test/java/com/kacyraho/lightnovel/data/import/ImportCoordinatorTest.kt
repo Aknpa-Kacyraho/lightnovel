@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.kacyraho.lightnovel.core.storage.FileContentStore
 import com.kacyraho.lightnovel.data.local.BookEntity
+import com.kacyraho.lightnovel.data.local.ChapterEntity
 import com.kacyraho.lightnovel.data.local.LightnovelDatabase
 import com.kacyraho.lightnovel.fixture.SyntheticBackup
 import com.kacyraho.lightnovel.fixture.ZipFixture
@@ -330,6 +331,98 @@ class ImportCoordinatorTest {
             val state = db.libraryDao().readState("kakuyomu-1")
             assertEquals(5, state?.progressIdx)
             assertEquals(10, state?.progressBlock)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun importUpgradesExistingChapterStatusWithoutDowngradingComplete() = runTest {
+        val zip = tmp.newFile("upgrade-chapters.zip").toPath()
+        val fixture = ZipFixture()
+        fixture.add("novels/kakuyomu-1/meta.json", "{\"title\":\"Upgrade\"}")
+        fixture.add("novels/kakuyomu-1/chapters/0001.txt", "第一话译文")
+        fixture.add("novels/kakuyomu-1/chapters/0001.meta.json", "{\"status\":\"complete\"}")
+        fixture.add("novels/kakuyomu-1/raw/0002.txt", "第二话原文")
+        fixture.add(
+            "data/library.json",
+            "{\"schema_version\":1,\"items\":{\"kakuyomu-1\":{" +
+                "\"id\":\"kakuyomu-1\",\"slug\":\"kakuyomu-1\"," +
+                "\"source\":\"kakuyomu\",\"source_id\":\"1\"," +
+                "\"title\":\"Upgrade\",\"shelf\":\"reading\"," +
+                "\"favorite\":false,\"hidden\":false}}," +
+                "\"candidates\":{},\"aliases\":{}}",
+        )
+        fixture.add("data/slug-aliases.json", "{}")
+        val manifest = fixture.manifest()
+        fixture.write(zip, manifest)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, LightnovelDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = db.libraryDao()
+            dao.upsertBooks(
+                listOf(
+                    BookEntity(
+                        id = "kakuyomu-1",
+                        storageDir = "kakuyomu-1",
+                        slug = "kakuyomu-1",
+                        source = "kakuyomu",
+                        sourceId = "1",
+                        title = "Upgrade",
+                        titleZh = null,
+                        author = null,
+                        tagsJson = null,
+                        genre = null,
+                        episodes = 2,
+                        local = false,
+                        createdAt = null,
+                        legacyJson = null,
+                    ),
+                ),
+            )
+            dao.upsertChapters(
+                listOf(
+                    ChapterEntity(
+                        bookId = "kakuyomu-1",
+                        idx = 1,
+                        title = "第一话",
+                        titleZh = null,
+                        rawPath = null,
+                        zhPath = null,
+                        status = "online",
+                        tokenIn = 0,
+                        tokenOut = 0,
+                        model = null,
+                        updatedAt = null,
+                    ),
+                    ChapterEntity(
+                        bookId = "kakuyomu-1",
+                        idx = 2,
+                        title = "第二话",
+                        titleZh = null,
+                        rawPath = "raw/0002.txt",
+                        zhPath = "chapters/0002.txt",
+                        status = "complete",
+                        tokenIn = 0,
+                        tokenOut = 0,
+                        model = null,
+                        updatedAt = null,
+                    ),
+                ),
+            )
+            val store = FileContentStore(tmp.newFolder("upgrade-data").toPath())
+            val coordinator = ImportCoordinator(db, store)
+
+            coordinator.import(zip)
+
+            val rows = dao.chapters("kakuyomu-1").associateBy { it.idx }
+            assertEquals("complete", rows.getValue(1).status)
+            assertEquals("novels/kakuyomu-1/chapters/0001.txt", rows.getValue(1).zhPath)
+            assertEquals("complete", rows.getValue(2).status)
+            assertEquals("chapters/0002.txt", rows.getValue(2).zhPath)
         } finally {
             db.close()
         }

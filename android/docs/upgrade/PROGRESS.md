@@ -41,6 +41,7 @@
 | Round 31 | 1.9.4（68） | 章节元数据、目录一致性、重试与状态同步 | ✅ | ✅ | ✅ [v1.9.4](https://github.com/Aknpa-Kacyraho/lightnovel/releases/tag/v1.9.4) |
 | Round 32 | 1.9.5（69） | 进度锚点、译文保护、身份合并、旧备份目录 | ✅ | ✅ | ✅ [v1.9.5](https://github.com/Aknpa-Kacyraho/lightnovel/releases/tag/v1.9.5) |
 | Round 33 | 1.9.6（70） | 目录同步、失败原因、任务进度、链接语义 | ✅ | ✅ | ✅ [v1.9.6](https://github.com/Aknpa-Kacyraho/lightnovel/releases/tag/v1.9.6) |
+| Round 34 | 1.10.0（71） | 全面自检：Snackbar、沉浸点击、稀疏章节、翻译状态与主线程 IO | ✅ | ✅ | ⏳ |
 
 ## 约束
 
@@ -288,7 +289,22 @@ cd android
   - 任务中心显示章内段落进度；队列最后错误可见。
   - partial 保护触发时正确结束「正在翻译」，不再永久卡住。
   - 人物名改为 LinkAnnotation 链接语义；目录/发现弹层 20dp。
-- 验证：348 tests / 0 failures / 1 skipped；lint 0 errors / 22 warnings；DB v6。
+- 验证：364 tests / 0 failures / 1 skipped；lint 0 errors / 离线 16 warnings（联网基线 22）；DB v6。
+
+## Round 34（待发布）
+
+- 指南：`round-34/`；自检：`round-34/SELF-REVIEW.md`；审美讨论：`round-34/gpt-aesthetic-*`
+- 版本：1.10.0 / 71（无 DB schema 变更，保持 v6）
+- 范围：全面自检：反馈与沉浸、稀疏章节导航、TTS 分块、翻译错误/取消/队列、
+  主线程 IO、备份与导入恢复、元数据并发与偏好输入。
+- 变更：
+  - Snackbar 先展示后消费；发现页「查看」可打开新书。
+  - 翻页单击沉浸恢复；底部进度条与作者名 44dp；底栏两行信息层级，类型移到顶部。
+  - 稀疏章节按真实邻章跳转；底栏显示「第 x 章 · 共 y 章」。
+  - 翻译保留真实失败原因；异常不再卡在翻译中；删书后不写孤儿文件；重启中断带原因。
+  - 队列暂停/恢复不丢目标、跳过目标重入队；卡片并发翻译只请求一次；摘要随源刷新。
+  - 共享 OkHttpClient；文件 IO/标签计算移出主线程；Base URL 输入不重复解密 Keystore。
+  - 备份导入只升级章节状态并补路径；本地导入失败清理目录；SafStager 清理半成品。
 
 ## Bug 审计（1.9.x，2026-11-22）
 

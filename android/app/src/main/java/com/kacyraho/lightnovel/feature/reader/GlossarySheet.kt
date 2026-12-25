@@ -38,6 +38,7 @@ fun GlossaryCorrectionSheet(
     onDelete: (String) -> Unit,
     onSaveAndRetranslate: (GlossaryEntry) -> Unit,
     onEstimate: (String, List<String>) -> Unit,
+    onClearImpact: () -> Unit,
 ) {
     var source by remember { mutableStateOf("") }
     var target by remember { mutableStateOf("") }
@@ -89,7 +90,10 @@ fun GlossaryCorrectionSheet(
             }
             OutlinedTextField(
                 value = source,
-                onValueChange = { source = it },
+                onValueChange = {
+                    source = it
+                    onClearImpact()
+                },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("原文 / 日文") },
                 singleLine = true,
@@ -105,7 +109,10 @@ fun GlossaryCorrectionSheet(
             )
             OutlinedTextField(
                 value = aliases,
-                onValueChange = { aliases = it },
+                onValueChange = {
+                    aliases = it
+                    onClearImpact()
+                },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("别名，用逗号分隔") },
                 singleLine = true,

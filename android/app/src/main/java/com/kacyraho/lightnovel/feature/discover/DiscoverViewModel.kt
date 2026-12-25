@@ -77,7 +77,7 @@ class DiscoverViewModel(
 
     fun refreshShelf() {
         viewModelScope.launch {
-            val shelf = runCatching { library.shelfKeys() }.getOrDefault(emptySet())
+            val shelf = runCatchingCancellable { library.shelfKeys() }.getOrDefault(emptySet())
             _state.value = _state.value.copy(addedKeys = shelf)
         }
     }
@@ -85,7 +85,7 @@ class DiscoverViewModel(
     fun loadRecommendations() {
         viewModelScope.launch {
             val version = ++recommendationVersion
-            val shelf = runCatching { library.shelfKeys() }.getOrDefault(emptySet())
+            val shelf = runCatchingCancellable { library.shelfKeys() }.getOrDefault(emptySet())
             _state.value = _state.value.copy(
                 addedKeys = shelf,
             )
@@ -102,8 +102,8 @@ class DiscoverViewModel(
                 loadSourceRecommendations()
                 return@launch
             }
-            val count = runCatching { store.count() }.getOrDefault(0)
-            val lastCrawlAt = runCatching {
+            val count = runCatchingCancellable { store.count() }.getOrDefault(0)
+            val lastCrawlAt = runCatchingCancellable {
                 settingsStore?.settings?.first()?.catalogCrawlAt ?: 0L
             }.getOrDefault(0L)
             val crawlFresh = lastCrawlAt > 0 &&
@@ -116,18 +116,18 @@ class DiscoverViewModel(
             _state.value = _state.value.copy(loadingPool = true)
             val pool = crawlPool()
             if (pool.isNotEmpty()) {
-                val saved = runCatching { store.remember(pool) }.getOrDefault(0)
+                val saved = runCatchingCancellable { store.remember(pool) }.getOrDefault(0)
                 if (saved > 0) {
-                    runCatching {
+                    runCatchingCancellable {
                         settingsStore?.update {
                             it.copy(catalogCrawlAt = System.currentTimeMillis())
                         }
                     }
                 }
-                val recommendations = runCatching {
+                val recommendations = runCatchingCancellable {
                     store.random(48).filterNot { it.key() in shelf }.take(24)
                 }.getOrNull().orEmpty().ifEmpty {
-                    runCatching { store.random(24) }.getOrNull().orEmpty()
+                    runCatchingCancellable { store.random(24) }.getOrNull().orEmpty()
                 }
                 _state.value = _state.value.copy(
                     loadingRecommendations = false,
@@ -145,11 +145,11 @@ class DiscoverViewModel(
     fun shuffleRecommendations() {
         viewModelScope.launch {
             val version = ++recommendationVersion
-            val shelf = runCatching { library.shelfKeys() }.getOrDefault(emptySet())
-            val pool = runCatching {
+            val shelf = runCatchingCancellable { library.shelfKeys() }.getOrDefault(emptySet())
+            val pool = runCatchingCancellable {
                 catalog?.random(48)?.filterNot { it.key() in shelf }?.take(24)
             }.getOrNull().orEmpty().ifEmpty {
-                runCatching { catalog?.random(24) }.getOrNull().orEmpty()
+                runCatchingCancellable { catalog?.random(24) }.getOrNull().orEmpty()
             }
             if (pool.isEmpty()) return@launch
             _state.value = _state.value.copy(recommendations = pool, errors = emptyList())
@@ -165,7 +165,7 @@ class DiscoverViewModel(
                     (0 until 10).map { page ->
                         async {
                             gate.withPermit {
-                                runCatching {
+                                runCatchingCancellable {
                                     withTimeoutOrNull(8_000) { source.discoverPage(page) }
                                         ?: emptyList()
                                 }.getOrDefault(emptyList())
@@ -181,11 +181,11 @@ class DiscoverViewModel(
     private fun loadSourceRecommendations() {
         viewModelScope.launch {
             val version = ++recommendationVersion
-            val shelf = runCatching { library.shelfKeys() }.getOrDefault(emptySet())
+            val shelf = runCatchingCancellable { library.shelfKeys() }.getOrDefault(emptySet())
             val found = coroutineScope {
                 sources.map { source ->
                     async {
-                        source to runCatching {
+                        source to runCatchingCancellable {
                             withTimeoutOrNull(8_000) { source.recommend() } ?: emptyList()
                         }
                     }
@@ -205,7 +205,7 @@ class DiscoverViewModel(
                 addedKeys = shelf,
                 errors = _state.value.errors + errors,
             )
-            runCatching { catalog?.remember(recommendations) }
+            runCatchingCancellable { catalog?.remember(recommendations) }
             if (recommendations.isNotEmpty()) {
                 translateCards(recommendations, null, version)
             }
@@ -269,7 +269,7 @@ class DiscoverViewModel(
             val found = coroutineScope {
                 sources.map { source ->
                     async {
-                        source to runCatching {
+                        source to runCatchingCancellable {
                             withTimeoutOrNull(8_000) { source.search(query) } ?: emptyList()
                         }
                     }
@@ -289,46 +289,54 @@ class DiscoverViewModel(
                 searchedQuery = query,
                 errors = errors,
             )
-            runCatching { catalog?.remember(results) }
+            runCatchingCancellable { catalog?.remember(results) }
             if (results.isNotEmpty()) {
                 translateCards(results, token)
             }
         }
     }
 
+    private var metadataPending = 0
+
     private fun translateCards(
         items: List<SourceBook>,
         token: Int?,
         recommendationVersion: Int? = null,
     ) {
+        metadataPending++
         viewModelScope.launch {
             _state.value = _state.value.copy(metadataLoading = true)
-            val translated = runCatching {
-                withTimeoutOrNull(45_000) {
-                    metadataService?.translateCards(items)
+            try {
+                val translated = runCatchingCancellable {
+                    withTimeoutOrNull(45_000) {
+                        metadataService?.translateCards(items)
+                    }
+                }.getOrNull()
+                if (recommendationVersion != null &&
+                    recommendationVersion != this@DiscoverViewModel.recommendationVersion
+                ) {
+                    return@launch
                 }
-            }.getOrNull()
-            if (recommendationVersion != null &&
-                recommendationVersion != this@DiscoverViewModel.recommendationVersion
-            ) {
-                _state.value = _state.value.copy(metadataLoading = false)
-                return@launch
-            }
-            if (token != null && token != searchToken) {
+                if (token != null && token != searchToken) {
+                    if (!translated.isNullOrEmpty()) {
+                        runCatchingCancellable { catalog?.remember(translated) }
+                    }
+                    return@launch
+                }
+                _state.value = _state.value.copy(
+                    recommendations = if (token == null) translated ?: _state.value.recommendations
+                    else _state.value.recommendations,
+                    results = if (token != null) translated ?: _state.value.results
+                    else _state.value.results,
+                )
                 if (!translated.isNullOrEmpty()) {
-                    runCatching { catalog?.remember(translated) }
+                    runCatchingCancellable { catalog?.remember(translated) }
                 }
-                return@launch
-            }
-            _state.value = _state.value.copy(
-                metadataLoading = false,
-                recommendations = if (token == null) translated ?: _state.value.recommendations
-                else _state.value.recommendations,
-                results = if (token != null) translated ?: _state.value.results
-                else _state.value.results,
-            )
-            if (!translated.isNullOrEmpty()) {
-                runCatching { catalog?.remember(translated) }
+            } finally {
+                metadataPending = (metadataPending - 1).coerceAtLeast(0)
+                if (metadataPending == 0) {
+                    _state.value = _state.value.copy(metadataLoading = false)
+                }
             }
         }
     }
@@ -404,7 +412,7 @@ class DiscoverViewModel(
                         addedKeys = _state.value.addedKeys + key,
                         addedBookId = entity.id,
                     )
-                    runCatching {
+                    runCatchingCancellable {
                         catalog?.remember(listOf(book))
                         catalog?.remember(listOf(library.detail(entity).book))
                     }

@@ -188,11 +188,17 @@ class SettingsViewModel(
     }
 
     fun setBaseUrl(value: String) {
+        val previous = _state.value
         val scope = TranslationProviders.keyScope(value)
-        _state.value = _state.value.copy(
+        val previousScope = TranslationProviders.keyScope(previous.baseUrl)
+        _state.value = previous.copy(
             baseUrl = value,
             providerId = TranslationProviders.detectId(value),
-            hasKey = !apiKeyStore.load(scope).isNullOrBlank(),
+            hasKey = if (scope == previousScope) {
+                previous.hasKey
+            } else {
+                !apiKeyStore.load(scope).isNullOrBlank()
+            },
             message = null,
             error = null,
         )

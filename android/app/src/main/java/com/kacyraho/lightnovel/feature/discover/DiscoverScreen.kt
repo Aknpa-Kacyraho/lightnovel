@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -114,12 +115,15 @@ fun DiscoverRoute(
     }
     LaunchedEffect(state.addedBookId) {
         val id = state.addedBookId ?: return@LaunchedEffect
-        viewModel.consumeAddedBook()
-        val result = snackbarHostState.showSnackbar(
-            message = "已加入书架",
-            actionLabel = "查看",
-            withDismissAction = true,
-        )
+        val result = try {
+            snackbarHostState.showSnackbar(
+                message = "已加入书架",
+                actionLabel = "查看",
+                withDismissAction = true,
+            )
+        } finally {
+            viewModel.consumeAddedBook()
+        }
         if (result == SnackbarResult.ActionPerformed) onOpenBook(id)
     }
 
@@ -662,10 +666,13 @@ private fun SourceResultCard(
                         Text(
                             text = item.author,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .weight(1f, fill = false)
-                                .clickable { onAuthorClick(item.author) },
+                                .defaultMinSize(minHeight = 44.dp)
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                    onAuthorClick(item.author)
+                                },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -764,10 +771,13 @@ private fun BookPreviewSheet(
                     Text(
                         text = book.author,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .weight(1f, fill = false)
-                            .clickable { onAuthorClick(book.author) },
+                            .defaultMinSize(minHeight = 44.dp)
+                            .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                onAuthorClick(book.author)
+                            },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

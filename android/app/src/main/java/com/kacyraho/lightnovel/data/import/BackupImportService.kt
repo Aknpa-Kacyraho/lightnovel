@@ -190,11 +190,31 @@ class BackupImportService(
                     )
                     insertedChapters++
                 } else {
-                    // Fill missing titles without overwriting the user's data.
+                    // Fill missing titles/paths and upgrade status without
+                    // downgrading existing complete/translated chapters.
                     val title = current.title?.takeIf { it.isNotBlank() } ?: meta?.title
                     val titleZh = current.titleZh?.takeIf { it.isNotBlank() } ?: meta?.titleZh
-                    if (title != current.title || titleZh != current.titleZh) {
-                        chapters += current.copy(title = title, titleZh = titleZh)
+                    val incomingStatus = fileRow?.status ?: meta?.status
+                    val status = if (chapterStatusRank(incomingStatus) > chapterStatusRank(current.status)) {
+                        incomingStatus
+                    } else {
+                        current.status
+                    }
+                    val rawPath = current.rawPath ?: fileRow?.rawPath
+                    val zhPath = current.zhPath ?: fileRow?.zhPath
+                    if (title != current.title ||
+                        titleZh != current.titleZh ||
+                        status != current.status ||
+                        rawPath != current.rawPath ||
+                        zhPath != current.zhPath
+                    ) {
+                        chapters += current.copy(
+                            title = title,
+                            titleZh = titleZh,
+                            status = status,
+                            rawPath = rawPath,
+                            zhPath = zhPath,
+                        )
                     }
                 }
             }
@@ -263,6 +283,15 @@ class BackupImportService(
             finishedAt = null,
             updatedAt = book.addedAt ?: Instant.now().toString(),
         )
+}
+
+internal fun chapterStatusRank(status: String?): Int = when (status) {
+    "complete" -> 5
+    "partial" -> 4
+    "translated" -> 3
+    "raw", "failed" -> 2
+    "translating" -> 1
+    else -> 0
 }
 
 /**

@@ -28,7 +28,7 @@ class DirectLibraryService(
     val sources: List<WebSource> = sources
     private val byId = sources.associateBy { it.id }
     private val details = ConcurrentHashMap<String, SourceDetail>()
-    private val chapterMutex = Mutex()
+    private val chapterLocks = ConcurrentHashMap<String, Mutex>()
 
     suspend fun shelfKeys(): Set<String> = dao.onlineKeys().toSet()
 
@@ -48,6 +48,11 @@ class DirectLibraryService(
         val bookId = old?.id ?: generatedId
         val storageDir = old?.storageDir ?: generatedId
         val oldChapters = dao.chapters(bookId).associateBy { it.idx }
+        val episodes = maxOf(
+            old?.episodes ?: 0,
+            oldChapters.keys.maxOrNull() ?: 0,
+            chapters.size,
+        )
         val entity = BookEntity(
             id = bookId,
             storageDir = storageDir,
@@ -59,7 +64,7 @@ class DirectLibraryService(
             author = detail.book.author.ifBlank { book.author }.takeIf { it.isNotBlank() },
             tagsJson = BookTags.encode(detail.book.tags),
             genre = old?.genre,
-            episodes = chapters.size,
+            episodes = episodes,
             local = false,
             createdAt = old?.createdAt ?: now,
             legacyJson = old?.legacyJson,
@@ -204,7 +209,7 @@ class DirectLibraryService(
         ) {
             return true
         }
-        chapterMutex.withLock {
+        chapterLocks.getOrPut(book.id) { Mutex() }.withLock {
             if (contentStore.readRaw(book.storageDir, idx) != null ||
                 contentStore.readZh(book.storageDir, idx) != null
             ) {
@@ -221,6 +226,7 @@ class DirectLibraryService(
                 .replace("\r\n", "\n")
                 .trim()
             if (text.isBlank()) error("这一话没有正文")
+            if (dao.book(book.id) == null) error("书已删除，已取消下载")
             contentStore.writeRawAtomic(book.storageDir, idx, text)
             dao.updateChapterTranslation(
                 bookId = book.id,

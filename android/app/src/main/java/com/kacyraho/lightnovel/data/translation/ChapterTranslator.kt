@@ -162,6 +162,7 @@ class ChapterTranslator(
         var done = translated.size
         val total = indexed.size
         var context: String? = null
+        var lastError: String? = null
         onProgress(done, total)
 
         for (chunk in chunks) {
@@ -174,6 +175,7 @@ class ChapterTranslator(
             }
 
             val result = translateChunk(missing, sourceByIndex, config, context)
+            result.error?.let { lastError = it }
             context = result.translated[missing.last().index]?.takeLast(1_200)
                 ?: missing.last().text.takeLast(1_200)
             translated.putAll(result.translated)
@@ -204,10 +206,7 @@ class ChapterTranslator(
         }.joinToString("\n")
         val incomplete = indexed.map { it.index }.filter { it !in translated }
         if (translated.isEmpty() && incomplete.isNotEmpty()) {
-            return TranslationOutcome.Failed(
-                "本章没有成功翻译的段落，请检查 API 配置或稍后重试",
-                true,
-            )
+            return TranslationOutcome.Failed(chapterFailureReason(lastError), true)
         }
         val sidecar = sidecar(
             sourceSha = sourceSha,
@@ -224,6 +223,13 @@ class ChapterTranslator(
             TranslationOutcome.Partial(output, sidecar)
         }
     }
+
+    private fun chapterFailureReason(lastError: String?): String =
+        if (lastError.isNullOrBlank()) {
+            "本章没有成功翻译的段落，请检查 API 配置或稍后重试"
+        } else {
+            "本章翻译失败：$lastError"
+        }
 
     private suspend fun translateSakura(
         storageDir: String,
@@ -249,6 +255,7 @@ class ChapterTranslator(
         var done = 0
         val total = indexed.size
         var context: String? = null
+        var lastError: String? = null
         onProgress(done, total)
 
         for ((blockIndex, range) in ranges.withIndex()) {
@@ -264,6 +271,7 @@ class ChapterTranslator(
             }
 
             val result = translateSakuraBlock(block, config, context)
+            result.error?.let { lastError = it }
             val text = result.text
             if (text != null) {
                 translatedBlocks[blockIndex] = text
@@ -316,10 +324,7 @@ class ChapterTranslator(
             ).joinToString("\n")
         }.joinToString("\n")
         if (translatedBlocks.isEmpty() && incomplete.isNotEmpty()) {
-            return TranslationOutcome.Failed(
-                "本章没有成功翻译的段落，请检查 API 配置或稍后重试",
-                true,
-            )
+            return TranslationOutcome.Failed(chapterFailureReason(lastError), true)
         }
         val sidecar = sidecar(
             sourceSha = sourceSha,
@@ -481,13 +486,20 @@ class ChapterTranslator(
                         tokensIn = result.tokensIn,
                         tokensOut = result.tokensOut,
                         failed = failed,
+                        error = lastError,
                     )
                 }
                 delay(400L * attempt)
             } catch (e: TranslationException) {
                 lastError = e.message
                 if (!e.retryable) {
-                    return ChunkResult(emptyMap(), 0, 0, chunk.map { it.index }.toSet())
+                    return ChunkResult(
+                        emptyMap(),
+                        0,
+                        0,
+                        chunk.map { it.index }.toSet(),
+                        error = lastError,
+                    )
                 }
                 if (attempt == 3) break
                 delay(600L * attempt)

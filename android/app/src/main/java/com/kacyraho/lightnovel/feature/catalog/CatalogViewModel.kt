@@ -17,6 +17,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import com.kacyraho.lightnovel.core.util.runCatchingCancellable
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 
 enum class CatalogSort(val id: String, val label: String) {
@@ -73,6 +77,12 @@ class CatalogViewModel(
 ) : ViewModel() {
     private val filter = MutableStateFlow(CatalogFilter())
     private val action = MutableStateFlow(CatalogAction())
+    private val tagCache = ConcurrentHashMap<String, List<Pair<String, String>>>()
+
+    private fun CatalogBookEntity.cachedTagPairs(): List<Pair<String, String>> =
+        tagCache.getOrPut("${key}|${tagsJson.hashCode()}|${tagsZhJson.hashCode()}") {
+            tagPairs()
+        }
 
     init {
         viewModelScope.launch {
@@ -89,7 +99,7 @@ class CatalogViewModel(
                         titleZh = book.titleZh,
                     )
                 }
-            if (rows.isNotEmpty()) runCatching { catalog.remember(rows) }
+            if (rows.isNotEmpty()) runCatchingCancellable { catalog.remember(rows) }
         }
     }
 
@@ -99,7 +109,7 @@ class CatalogViewModel(
         filter,
         action,
     ) { rows, books, current, currentAction ->
-        val pairsByKey = rows.associate { it.key to it.tagPairs() }
+        val pairsByKey = rows.associate { it.key to it.cachedTagPairs() }
         val tagCounts = linkedMapOf<String, CatalogTag>()
         rows.forEach { row ->
             pairsByKey[row.key].orEmpty().forEach { (source, label) ->
@@ -148,7 +158,7 @@ class CatalogViewModel(
             addingKey = currentAction.addingKey,
             error = currentAction.error,
         )
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = CatalogUiState(),
@@ -194,8 +204,8 @@ class CatalogViewModel(
         action.value = CatalogAction(addingKey = book.key)
         viewModelScope.launch {
             val sourceBook = book.toSourceBook()
-            runCatching { catalog.remember(listOf(sourceBook)) }
-            runCatching { directLibrary.addToShelf(sourceBook) }
+            runCatchingCancellable { catalog.remember(listOf(sourceBook)) }
+            runCatchingCancellable { directLibrary.addToShelf(sourceBook) }
                 .onSuccess {
                     action.value = CatalogAction()
                 }

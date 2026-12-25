@@ -292,6 +292,62 @@ class LibraryDaoTest {
         }
     }
 
+    @Test
+    fun resolvingInterruptedTranslationStoresReasonAndLeavesOthers() = runTest {
+        val db = database()
+        try {
+            val dao = db.libraryDao()
+            val book = book("kakuyomu-8", "8", "Eight")
+            dao.upsertBooks(listOf(book))
+            df(dao, book.id)
+            val changed = dao.resetInterruptedTranslations(
+                updatedAt = "2026-12-25T00:00:00Z",
+                lastError = "上次翻译被中断，可以重试",
+            )
+            assertEquals(1, changed)
+            val rows = dao.chapters(book.id).associateBy { it.idx }
+            assertEquals("failed", rows.getValue(1).status)
+            assertEquals("上次翻译被中断，可以重试", rows.getValue(1).lastError)
+            assertEquals("complete", rows.getValue(2).status)
+            assertNull(rows.getValue(2).lastError)
+        } finally {
+            db.close()
+        }
+    }
+
+    private suspend fun df(dao: com.kacyraho.lightnovel.data.local.LibraryDao, bookId: String) {
+        dao.upsertChapters(
+            listOf(
+                ChapterEntity(
+                    bookId = bookId,
+                    idx = 1,
+                    title = "第一章",
+                    titleZh = null,
+                    rawPath = null,
+                    zhPath = null,
+                    status = "translating",
+                    tokenIn = 0,
+                    tokenOut = 0,
+                    model = null,
+                    updatedAt = null,
+                ),
+                ChapterEntity(
+                    bookId = bookId,
+                    idx = 2,
+                    title = "第二章",
+                    titleZh = null,
+                    rawPath = null,
+                    zhPath = null,
+                    status = "complete",
+                    tokenIn = 0,
+                    tokenOut = 0,
+                    model = null,
+                    updatedAt = null,
+                ),
+            ),
+        )
+    }
+
     private fun book(id: String, slug: String, title: String): BookEntity = BookEntity(        id = id,
         storageDir = id,
         slug = slug,

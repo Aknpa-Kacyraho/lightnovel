@@ -131,7 +131,7 @@ class WorldlineViewModel(
             _state.value = current.copy(error = "分叉章超出范围：本书共 ${book.episodes} 章")
             return
         }
-        operationJob = viewModelScope.launch {
+        operationJob = viewModelScope.launch(Dispatchers.IO) {
             _state.value = _state.value.copy(
                 busy = true,
                 message = "正在生成分支第一章…",
@@ -172,7 +172,7 @@ class WorldlineViewModel(
         val current = _state.value
         if (current.busy) return
         val count = current.continueCount.coerceIn(1, 5)
-        operationJob = viewModelScope.launch {
+        operationJob = viewModelScope.launch(Dispatchers.IO) {
             _state.value = current.copy(
                 busy = true,
                 message = if (count == 1) {
@@ -221,7 +221,7 @@ class WorldlineViewModel(
         val selected = _state.value.selected ?: return
         val current = _state.value
         if (current.busy || selected.chapters.isEmpty()) return
-        operationJob = viewModelScope.launch {
+        operationJob = viewModelScope.launch(Dispatchers.IO) {
             _state.value = current.copy(
                 busy = true,
                 message = "正在重写第 ${selected.chapters.last().index} 章…",

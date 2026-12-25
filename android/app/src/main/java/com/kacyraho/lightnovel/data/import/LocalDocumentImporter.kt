@@ -99,45 +99,50 @@ class LocalDocumentImporter(
             legacyJson = null,
             importHash = importHash,
         )
-        val chapters = parsed.chapters.mapIndexed { index, chapter ->
-            val idx = index + 1
-            if (japanese) {
-                contentStore.writeRawAtomic(id, idx, chapter.text)
-            } else {
-                contentStore.writeZhAtomic(id, idx, chapter.text)
+        try {
+            val chapters = parsed.chapters.mapIndexed { index, chapter ->
+                val idx = index + 1
+                if (japanese) {
+                    contentStore.writeRawAtomic(id, idx, chapter.text)
+                } else {
+                    contentStore.writeZhAtomic(id, idx, chapter.text)
+                }
+                ChapterEntity(
+                    bookId = id,
+                    idx = idx,
+                    title = chapter.title,
+                    titleZh = chapter.title,
+                    rawPath = null,
+                    zhPath = null,
+                    status = if (japanese) "raw" else "complete",
+                    tokenIn = 0,
+                    tokenOut = 0,
+                    model = if (japanese) "local-import" else "local-import-zh",
+                    updatedAt = now,
+                )
             }
-            ChapterEntity(
-                bookId = id,
-                idx = idx,
-                title = chapter.title,
-                titleZh = chapter.title,
-                rawPath = null,
-                zhPath = null,
-                status = if (japanese) "raw" else "complete",
-                tokenIn = 0,
-                tokenOut = 0,
-                model = if (japanese) "local-import" else "local-import-zh",
-                updatedAt = now,
-            )
-        }
-        database.withTransaction {
-            val dao = database.libraryDao()
-            dao.upsertBooks(listOf(book))
-            dao.upsertReadStates(
-                listOf(
-                    ReadStateEntity(
-                        bookId = id,
-                        shelf = "reading",
-                        favorite = false,
-                        hidden = false,
-                        progressIdx = 0,
-                        openedAt = null,
-                        finishedAt = null,
-                        updatedAt = now,
+            database.withTransaction {
+                val dao = database.libraryDao()
+                dao.upsertBooks(listOf(book))
+                dao.upsertReadStates(
+                    listOf(
+                        ReadStateEntity(
+                            bookId = id,
+                            shelf = "reading",
+                            favorite = false,
+                            hidden = false,
+                            progressIdx = 0,
+                            openedAt = null,
+                            finishedAt = null,
+                            updatedAt = now,
+                        ),
                     ),
-                ),
-            )
-            dao.upsertChapters(chapters)
+                )
+                dao.upsertChapters(chapters)
+            }
+        } catch (error: Throwable) {
+            runCatching { contentStore.deleteBook(id) }
+            throw error
         }
         Result(book, existing = false, restored = false)
     }

@@ -98,6 +98,7 @@ class ChapterTranslatorTest {
 
         assertTrue(outcome is TranslationOutcome.Failed)
         assertEquals(3, fake.calls)
+        assertTrue((outcome as TranslationOutcome.Failed).reason.startsWith("本章翻译失败："))
     }
 
     @Test
@@ -113,6 +114,27 @@ class ChapterTranslatorTest {
 
         assertTrue(outcome is TranslationOutcome.Failed)
         assertEquals(3, fake.calls)
+        assertTrue((outcome as TranslationOutcome.Failed).reason.contains("缺"))
+    }
+
+    @Test
+    fun surfacesProviderErrorWhenEveryChunkFails() = runTest {
+        val fake = object : TranslationClient {
+            override suspend fun complete(
+                messages: List<ChatMessage>,
+                model: String,
+                maxTokens: Int,
+                temperature: Double,
+            ): ChatResult {
+                throw TranslationException(401, "翻译 API HTTP 401: invalid key", false)
+            }
+        }
+        val outcome = ChapterTranslator(fake, store()).translate("b6", 1, "「おはよう」")
+
+        assertTrue(outcome is TranslationOutcome.Failed)
+        val failed = outcome as TranslationOutcome.Failed
+        assertTrue(failed.reason.contains("HTTP 401"))
+        assertTrue(failed.reason.contains("invalid key"))
     }
 
     @Test

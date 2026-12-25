@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -141,6 +142,7 @@ class ReadingTranslationCoordinator(
         val manualTargets = linkedSetOf<Int>()
         val retriedTargets = mutableSetOf<Int>()
         var runningIndex: Int? = null
+        var runningManual: Boolean = false
         var completed: Int = 0
         var failed: Int = 0
         var paused: Boolean = false
@@ -198,9 +200,14 @@ class ReadingTranslationCoordinator(
         synchronized(lock) {
             val queue = queues[bookId] ?: return
             queue.paused = true
+            queue.runningIndex?.let { running ->
+                if (queue.runningManual) queue.manualTargets.add(running)
+                else queue.autoTargets.add(running)
+            }
+            queue.runningIndex = null
+            queue.runningManual = false
             queue.worker?.cancel()
             queue.worker = null
-            queue.runningIndex = null
             publishLocked()
         }
     }
@@ -226,6 +233,7 @@ class ReadingTranslationCoordinator(
             queue.worker?.cancel()
             queue.worker = null
             queue.runningIndex = null
+            queue.runningManual = false
             queue.completed = 0
             queue.failed = 0
             queue.lastError = null
@@ -246,17 +254,21 @@ class ReadingTranslationCoordinator(
         val self = coroutineContext[Job]
         try {
             while (true) {
-                val target = synchronized(lock) {
+                val picked = synchronized(lock) {
                     if (queue.paused || queue.stopRequested) {
                         null
                     } else {
-                        pickNextIndex(queue.manualTargets, queue.autoTargets)
+                        pickNextIndex(queue.manualTargets, queue.autoTargets)?.let { target ->
+                            target to (target in queue.manualTargets)
+                        }
                     }
                 } ?: break
+                val (target, fromManual) = picked
                 synchronized(lock) {
                     queue.autoTargets.remove(target)
                     queue.manualTargets.remove(target)
                     queue.runningIndex = target
+                    queue.runningManual = fromManual
                     publishLocked()
                 }
                 val result = try {
@@ -267,8 +279,10 @@ class ReadingTranslationCoordinator(
                     synchronized(lock) { queue.lastError = "第 $target 话翻译异常" }
                     TargetResult(success = false, retryable = true)
                 }
+                var waitBeforeNext = false
                 synchronized(lock) {
                     queue.runningIndex = null
+                    queue.runningManual = false
                     when (
                         dispositionOf(
                             success = result.success,
@@ -280,18 +294,27 @@ class ReadingTranslationCoordinator(
                         TargetDisposition.COMPLETED -> queue.completed++
                         TargetDisposition.RETRY -> {
                             queue.retriedTargets += target
-                            queue.manualTargets += target
+                            if (fromManual) queue.manualTargets += target
+                            else queue.autoTargets += target
                         }
                         TargetDisposition.FAILED -> queue.failed++
-                        TargetDisposition.SKIPPED -> Unit
+                        TargetDisposition.SKIPPED -> {
+                            // Another surface is running this chapter or its slot
+                            // is still winding down after cancel; keep it queued.
+                            if (fromManual) queue.manualTargets += target
+                            else queue.autoTargets += target
+                            waitBeforeNext = true
+                        }
                     }
                     publishLocked()
                 }
+                if (waitBeforeNext) delay(300)
             }
         } finally {
             synchronized(lock) {
                 if (queue.worker === self) {
                     queue.runningIndex = null
+                    queue.runningManual = false
                     queue.worker = null
                     val shouldRestart = !queue.paused &&
                         !queue.stopRequested &&

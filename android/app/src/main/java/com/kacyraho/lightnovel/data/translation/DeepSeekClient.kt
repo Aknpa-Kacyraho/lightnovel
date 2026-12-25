@@ -45,7 +45,7 @@ interface TranslationClient {
 class DeepSeekClient(
     rawBaseUrl: String,
     private val apiKey: String,
-    http: OkHttpClient = defaultHttp(),
+    http: OkHttpClient = sharedHttpClient(),
 ) : TranslationClient {
     private val baseUrl = TranslationProviders.requireSafeBaseUrl(rawBaseUrl)
     private val http = http.newBuilder()
@@ -148,11 +148,17 @@ class DeepSeekClient(
     }
 
     companion object {
-        fun defaultHttp(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(300, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .build()
+        // Translation, metadata, knowledge and worldline requests share one
+        // connection pool and dispatcher instead of spawning a new client per call.
+        private val sharedHttp: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(300, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
+                .build()
+        }
+
+        internal fun sharedHttpClient(): OkHttpClient = sharedHttp
     }
 }
 

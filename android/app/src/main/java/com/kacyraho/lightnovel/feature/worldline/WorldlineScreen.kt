@@ -67,8 +67,8 @@ fun WorldlineRoute(
 
     LaunchedEffect(state.message, state.error, state.busy) {
         val text = state.error ?: state.message?.takeIf { !state.busy } ?: return@LaunchedEffect
-        viewModel.consumeMessage()
         snackbarHostState.showSnackbar(text)
+        viewModel.consumeMessage()
     }
 
     WorldlineScreen(

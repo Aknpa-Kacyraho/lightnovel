@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -123,8 +124,8 @@ fun ChapterListRoute(
 
     LaunchedEffect(state.message, state.error) {
         val text = state.error ?: state.message ?: return@LaunchedEffect
-        viewModel.consumeMessage()
         snackbarHostState.showSnackbar(text)
+        viewModel.consumeMessage()
     }
 
     ChapterListScreen(
@@ -675,7 +676,10 @@ private fun Hero(
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .weight(1f, fill = false)
-                                .clickable { onSearchAuthor(author) },
+                                .defaultMinSize(minHeight = 44.dp)
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
+                                    onSearchAuthor(author)
+                                },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -902,7 +906,18 @@ private fun InfoRow(
             else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .weight(1f)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+                .then(
+                    if (onClick != null) {
+                        Modifier
+                            .defaultMinSize(minHeight = 44.dp)
+                            .clickable(
+                                role = androidx.compose.ui.semantics.Role.Button,
+                                onClick = onClick,
+                            )
+                    } else {
+                        Modifier
+                    },
+                ),
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
@@ -946,10 +961,19 @@ private fun ChapterRow(
                 )
             }
         }
-        StatusBadge(
-            text = statusLabel(chapter.status),
-            tone = statusTone(chapter.status),
-        )
+        val label = statusLabel(chapter.status)
+        val tone = statusTone(chapter.status)
+        if (label.isNotBlank()) {
+            if (chapter.status in setOf("complete", "translated", "raw", "online")) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                StatusBadge(text = label, tone = tone)
+            }
+        }
     }
 }
 

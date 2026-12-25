@@ -70,6 +70,32 @@ class TranslationCalibratorTest {
         assertEquals(1, fake.calls)
     }
 
+    @Test
+    fun propagatesCancellationInsteadOfReportingFailure() = runTest {
+        val cancelling = object : TranslationClient {
+            override suspend fun complete(
+                messages: List<ChatMessage>,
+                model: String,
+                maxTokens: Int,
+                temperature: Double,
+            ): ChatResult = throw kotlinx.coroutines.CancellationException("cancelled")
+        }
+        for (mode in listOf(TranslationMode.BATCH, TranslationMode.SAKURA)) {
+            var propagated = false
+            try {
+                TranslationCalibrator().calibrate(
+                    client = cancelling,
+                    model = "test-model",
+                    maxTokens = 8_192,
+                    preferredMode = mode,
+                )
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                propagated = true
+            }
+            assertTrue("mode=$mode", propagated)
+        }
+    }
+
     private class FakeClient(
         private val batchLimit: Int = Int.MAX_VALUE,
         private val sakuraLimit: Int = Int.MAX_VALUE,

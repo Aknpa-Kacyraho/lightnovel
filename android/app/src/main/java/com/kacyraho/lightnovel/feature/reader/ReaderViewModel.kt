@@ -74,6 +74,9 @@ data class ReaderUiState(
     val chapterTitle: String = "",
     val chapterIndex: Int,
     val chapterCount: Int = 0,
+    val chapterPosition: Int = 0,
+    val prevChapterIndex: Int? = null,
+    val nextChapterIndex: Int? = null,
     val textKind: String = "raw",
     val fontSizeSp: Float = 18f,
     val lineHeight: Float = 1.7f,
@@ -165,6 +168,8 @@ class ReaderViewModel(
     private var knowledgeStatusJob: Job? = null
     private var settingsJob: Job? = null
     private var worldlineJob: Job? = null
+    private var glossaryImpactJob: Job? = null
+    private var glossaryImpactVersion = 0
     private var autoTranslationAttemptKey: String? = null
     private var retryAction: (() -> Unit)? = null
     private var lastKey: String? = null
@@ -291,6 +296,7 @@ class ReaderViewModel(
 
     fun setFontFamily(value: String) {
         if (value !in setOf("serif", "sans", "mono")) return
+        captureAnchorForRepagination()
         _state.value = _state.value.copy(fontFamily = value)
         lastKey = null
         persistSettings()
@@ -356,6 +362,7 @@ class ReaderViewModel(
     val bookmarkNotice: SharedFlow<String> = _bookmarkNotice.asSharedFlow()
 
     private var searchJob: Job? = null
+    private var searchGeneration = 0
     private val _searchResults = MutableStateFlow<List<BookSearchHit>>(emptyList())
     val searchResults: StateFlow<List<BookSearchHit>> = _searchResults.asStateFlow()
     private val _searching = MutableStateFlow(false)
@@ -363,6 +370,7 @@ class ReaderViewModel(
 
     fun searchBook(query: String) {
         searchJob?.cancel()
+        val generation = ++searchGeneration
         if (query.isBlank()) {
             _searchResults.value = emptyList()
             _searching.value = false
@@ -371,19 +379,33 @@ class ReaderViewModel(
         val book = bookEntity ?: return
         searchJob = viewModelScope.launch {
             _searching.value = true
-            val hits = BookSearchService(contentStore).search(
-                book = book,
-                chapters = chapterList,
-                query = query,
-                preferTranslated = _state.value.displayMode != "raw",
-            )
-            _searchResults.value = hits
-            _searching.value = false
+            try {
+                val hits = BookSearchService(contentStore).search(
+                    book = book,
+                    chapters = chapterList,
+                    query = query,
+                    preferTranslated = _state.value.displayMode != "raw",
+                )
+                if (generation == searchGeneration) {
+                    _searchResults.value = hits
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                if (generation == searchGeneration) {
+                    _searchResults.value = emptyList()
+                }
+            } finally {
+                if (generation == searchGeneration) {
+                    _searching.value = false
+                }
+            }
         }
     }
 
     fun clearSearch() {
         searchJob?.cancel()
+        searchGeneration++
         _searchResults.value = emptyList()
         _searching.value = false
     }
@@ -552,6 +574,13 @@ class ReaderViewModel(
                 chapterCache.clearBook(bookId)
                 load()
                 throw error
+            } catch (error: Exception) {
+                retryAction = { translateChapter() }
+                _translationState.value = ReaderTranslationState(
+                    error = "翻译异常：${error.message?.take(120) ?: "未知错误"}",
+                )
+                chapterCache.clearBook(bookId)
+                load()
             }
         }
         translationJob = job
@@ -675,6 +704,12 @@ class ReaderViewModel(
                 }
                 load()
                 throw error
+            } catch (error: Exception) {
+                retryAction = { retranslateParagraph(paragraphIndex) }
+                _translationState.value = ReaderTranslationState(
+                    error = "段落重译异常：${error.message?.take(120) ?: "未知错误"}",
+                )
+                load()
             }
         }
         translationJob = job
@@ -687,14 +722,27 @@ class ReaderViewModel(
         job.start()
     }
 
+    fun clearGlossaryImpact() {
+        glossaryImpactJob?.cancel()
+        glossaryImpactJob = null
+        glossaryImpactVersion++
+        if (_state.value.glossaryImpact != null) {
+            _state.value = _state.value.copy(glossaryImpact = null)
+        }
+    }
+
     fun estimateGlossaryImpact(source: String, aliases: List<String>) {
         val book = bookEntity ?: return
         val terms = (listOf(source) + aliases).map(String::trim).filter(String::isNotBlank)
+        glossaryImpactJob?.cancel()
+        glossaryImpactJob = null
+        val version = ++glossaryImpactVersion
         if (terms.isEmpty()) {
             _state.value = _state.value.copy(glossaryImpact = GlossaryImpact(0, 0, 0.0))
             return
         }
-        viewModelScope.launch(Dispatchers.IO) {
+        _state.value = _state.value.copy(glossaryImpact = null)
+        glossaryImpactJob = viewModelScope.launch(Dispatchers.IO) {
             var chapters = 0
             var characters = 0
             chapterList.forEach { chapter ->
@@ -704,6 +752,7 @@ class ReaderViewModel(
                     characters += raw.length
                 }
             }
+            if (version != glossaryImpactVersion) return@launch
             val tokensIn = characters * 0.65
             val tokensOut = characters * 0.80
             val cost = tokensIn / 1_000_000.0 * 2.0 + tokensOut / 1_000_000.0 * 8.0
@@ -716,28 +765,32 @@ class ReaderViewModel(
     fun saveGlossary(entry: GlossaryEntry) {
         val book = bookEntity ?: return
         val store = storyMemoryStore ?: return
-        val memory = currentStoryMemory
-            ?: StoryMemory(workId = book.id, title = book.title)
-        val updated = memory.glossary
-            .filterNot { it.id == entry.id || it.source == entry.source } + entry
-        val saved = store.save(book.storageDir, memory.copy(glossary = updated))
-        applyMemory(book, saved)
-        _state.value = _state.value.copy(glossaryEntries = saved.glossary)
-        load()
+        clearGlossaryImpact()
+        viewModelScope.launch(Dispatchers.IO) {
+            val memory = store.load(book.storageDir, book.id, book.title)
+            val updated = memory.glossary
+                .filterNot { it.id == entry.id || it.source == entry.source } + entry
+            val saved = store.save(book.storageDir, memory.copy(glossary = updated))
+            applyMemory(book, saved)
+            _state.value = _state.value.copy(glossaryEntries = saved.glossary)
+            load()
+        }
     }
 
     fun deleteGlossary(id: String) {
         val book = bookEntity ?: return
         val store = storyMemoryStore ?: return
-        val memory = currentStoryMemory
-            ?: StoryMemory(workId = book.id, title = book.title)
-        val saved = store.save(
-            book.storageDir,
-            memory.copy(glossary = memory.glossary.filterNot { it.id == id }),
-        )
-        applyMemory(book, saved)
-        _state.value = _state.value.copy(glossaryEntries = saved.glossary)
-        load()
+        clearGlossaryImpact()
+        viewModelScope.launch(Dispatchers.IO) {
+            val memory = store.load(book.storageDir, book.id, book.title)
+            val saved = store.save(
+                book.storageDir,
+                memory.copy(glossary = memory.glossary.filterNot { it.id == id }),
+            )
+            applyMemory(book, saved)
+            _state.value = _state.value.copy(glossaryEntries = saved.glossary)
+            load()
+        }
     }
 
     private fun applyMemory(book: BookEntity, memory: StoryMemory) {
@@ -798,6 +851,12 @@ class ReaderViewModel(
                 }
                 load()
                 throw error
+            } catch (error: Exception) {
+                retryAction = { polishChapter() }
+                _translationState.value = ReaderTranslationState(
+                    error = "润色异常：${error.message?.take(120) ?: "未知错误"}",
+                )
+                load()
             }
         }
         translationJob = job
@@ -851,7 +910,7 @@ class ReaderViewModel(
             running = true,
             message = "正在按修改生成…",
         )
-        worldlineJob = viewModelScope.launch {
+        worldlineJob = viewModelScope.launch(Dispatchers.IO) {
             service.createBranch(
                 book = book,
                 title = "",
@@ -941,7 +1000,7 @@ class ReaderViewModel(
                 loaded.onSuccess { (payload, restore) ->
                     ensureActive()
                     val (book, readerChapter, chapters) = payload
-                    anchorToRestore = restore ?: anchorToRestore
+                    anchorToRestore = anchorToRestore ?: restore
                     bookEntity = book
                     chapterList = chapters
                     refreshStoryMemory(book)
@@ -966,6 +1025,7 @@ class ReaderViewModel(
                         zh,
                         sidecar?.incompleteParagraphs.orEmpty().toSet(),
                     )
+                    val navigation = chapterNeighbors(chapters.map { it.idx }, chapterIndex)
                     val restoredLine = if (_state.value.readerMode == "scroll") {
                         restore?.let {
                             lineForParagraph(
@@ -983,6 +1043,9 @@ class ReaderViewModel(
                         bookTitle = book.titleZh ?: book.title,
                         chapterTitle = readerChapter.title,
                         chapterCount = chapters.size,
+                        chapterPosition = navigation.position,
+                        prevChapterIndex = navigation.previous,
+                        nextChapterIndex = navigation.next,
                         textKind = readerChapter.textKind,
                         chapterText = readerChapter.text,
                         chapterBlocks = readerScrollBlocks(
@@ -1198,7 +1261,7 @@ class ReaderViewModel(
         retryAction = null
         if (_translationState.value.running) return
         extractionJob?.cancel()
-        extractionJob = viewModelScope.launch {
+        extractionJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 _translationState.value = ReaderTranslationState(
                     running = true,
@@ -1217,6 +1280,13 @@ class ReaderViewModel(
                         error = "资料更新失败：${it.message}",
                     )
                 }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                retryAction = { extractCurrentChapter() }
+                _translationState.value = ReaderTranslationState(
+                    error = "资料更新异常：${error.message?.take(120) ?: "未知错误"}",
+                )
             } finally {
                 extractionJob = null
             }
@@ -1476,7 +1546,7 @@ class ReaderViewModel(
 
     private fun persistSettings() {
         settingsJob?.cancel()
-        settingsJob = viewModelScope.launch {
+        settingsJob = (translationScope ?: viewModelScope).launch {
             delay(300)
             val current = _state.value
             settingsStore.update {

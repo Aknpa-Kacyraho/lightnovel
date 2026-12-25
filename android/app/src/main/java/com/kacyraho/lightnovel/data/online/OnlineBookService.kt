@@ -22,7 +22,7 @@ class OnlineBookService(
     private val contentStore: ContentStore,
 ) : ChapterFetcher {
     private val detailCache = ConcurrentHashMap<String, NoveliaDetail>()
-    private val chapterMutex = Mutex()
+    private val chapterLocks = ConcurrentHashMap<String, Mutex>()
 
     suspend fun addToShelf(outline: NoveliaOutline): BookEntity {
         require(outline.providerId.isNotBlank() && outline.novelId.isNotBlank()) {
@@ -48,7 +48,11 @@ class OnlineBookService(
             author = detail.authorNames.takeUnless { it == "未知" },
             tagsJson = BookTags.encode((detail.attentions + detail.keywords).distinct()),
             genre = detail.type.takeIf { it.isNotBlank() },
-            episodes = chapters.size,
+            episodes = maxOf(
+                existing?.episodes ?: 0,
+                existingChapters.keys.maxOrNull() ?: 0,
+                chapters.size,
+            ),
             local = false,
             createdAt = existing?.createdAt ?: now,
             legacyJson = null,
@@ -114,7 +118,7 @@ class OnlineBookService(
         if (contentStore.readZh(book.storageDir, chapterIndex) != null) return true
         if (contentStore.readRaw(book.storageDir, chapterIndex) != null) return true
 
-        chapterMutex.withLock {
+        chapterLocks.getOrPut(book.id) { Mutex() }.withLock {
             if (contentStore.readZh(book.storageDir, chapterIndex) != null) return true
             if (contentStore.readRaw(book.storageDir, chapterIndex) != null) return true
 
@@ -137,6 +141,7 @@ class OnlineBookService(
             if (raw.isBlank() && translated.isNullOrBlank()) {
                 error("这一章没有正文")
             }
+            if (dao.book(book.id) == null) error("书已删除，已取消下载")
             val rawText = raw.ifBlank { translated.orEmpty() }
             contentStore.writeRawAtomic(book.storageDir, chapterIndex, rawText)
             if (!translated.isNullOrBlank()) {

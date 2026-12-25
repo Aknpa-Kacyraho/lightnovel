@@ -72,8 +72,8 @@ fun StoryMemoryRoute(
 
     LaunchedEffect(state.message, state.error) {
         val text = state.error ?: state.message ?: return@LaunchedEffect
-        viewModel.consumeMessage()
         snackbarHostState.showSnackbar(text)
+        viewModel.consumeMessage()
     }
 
     StoryMemoryScreen(

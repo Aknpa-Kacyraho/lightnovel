@@ -148,10 +148,10 @@ fun ReaderRoute(
     }
 
     LaunchedEffect(state.loading, state.error) {
-        if (!state.loading && state.error == null) {
-            container.pendingReaderJump.take(bookId)?.let { anchor ->
-                viewModel.jumpToAnchor(anchor)
-            }
+        if (state.loading) return@LaunchedEffect
+        val anchor = container.pendingReaderJump.take(bookId) ?: return@LaunchedEffect
+        if (state.error == null && anchor.chapterIndex == state.chapterIndex) {
+            viewModel.jumpToAnchor(anchor)
         }
     }
 
@@ -244,6 +244,7 @@ fun ReaderRoute(
         onDeleteGlossary = viewModel::deleteGlossary,
         onRetranslateParagraph = viewModel::retranslateParagraph,
         onEstimateGlossaryImpact = viewModel::estimateGlossaryImpact,
+        onClearGlossaryImpact = viewModel::clearGlossaryImpact,
     )
 }
 
@@ -301,6 +302,7 @@ private fun ReaderContent(
     onDeleteGlossary: (String) -> Unit,
     onRetranslateParagraph: (Int) -> Unit,
     onEstimateGlossaryImpact: (String, List<String>) -> Unit,
+    onClearGlossaryImpact: () -> Unit,
 ) {
     val density = LocalDensity.current
     val view = LocalView.current
@@ -409,6 +411,7 @@ private fun ReaderContent(
         ReaderTopBar(
             bookTitle = state.bookTitle,
             chapterTitle = state.chapterTitle,
+            kind = state.textKind,
             fontSizeSp = state.fontSizeSp,
             status = if (translationState.running || activeTask != null) {
                 TranslationStatus.TRANSLATING
@@ -438,7 +441,10 @@ private fun ReaderContent(
             queryMode = state.queryMode,
             onToggleQueryMode = onToggleQueryMode,
             onShowInfo = { showChapterInfo = true },
-            onShowGlossary = { showGlossary = true },
+            onShowGlossary = {
+                onClearGlossaryImpact()
+                showGlossary = true
+            },
             onShowParagraph = { showParagraph = currentParagraph != null },
             onToggleImmersive = { immersive = true },
             charCount = state.chapterText.length,
@@ -759,20 +765,26 @@ private fun ReaderContent(
                 entries = state.glossaryEntries,
                 impact = state.glossaryImpact,
                 theme = readerTheme,
-                onDismiss = { showGlossary = false },
+                onDismiss = {
+                    showGlossary = false
+                    onClearGlossaryImpact()
+                },
                 onSave = {
                     onSaveGlossary(it)
                     showGlossary = false
+                    onClearGlossaryImpact()
                 },
                 onDelete = onDeleteGlossary,
                 onSaveAndRetranslate = {
                     onSaveGlossary(it)
                     showGlossary = false
+                    onClearGlossaryImpact()
                     onTranslate()
                 },
                 onEstimate = { source, aliases ->
                     onEstimateGlossaryImpact(source, aliases)
                 },
+                onClearImpact = onClearGlossaryImpact,
             )
         }
 
@@ -892,13 +904,14 @@ private fun ReaderContent(
         if (!immersive) {
             ReaderBottomBar(
                 pageLabel = pageLabel,
-                chapterIndex = state.chapterIndex,
-                chapterCount = state.chapterCount,
-                kind = state.textKind,
+                chapterPosition = state.chapterPosition,
+                chapterTotal = state.chapterCount,
+                prevEnabled = state.prevChapterIndex != null,
+                nextEnabled = state.nextChapterIndex != null,
                 textColor = textColor,
                 secondaryColor = secondaryColor,
-                onPrev = { onOpenChapter(state.chapterIndex - 1) },
-                onNext = { onOpenChapter(state.chapterIndex + 1) },
+                onPrev = { state.prevChapterIndex?.let(onOpenChapter) },
+                onNext = { state.nextChapterIndex?.let(onOpenChapter) },
                 onToc = onOpenCatalog ?: onBack,
                 progress = chapterProgress,
                 pageIndex = state.pageIndex,

@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kacyraho.lightnovel.core.settings.SettingsStore
+import com.kacyraho.lightnovel.core.util.runCatchingCancellable
+import kotlinx.coroutines.Dispatchers
 import com.kacyraho.lightnovel.core.storage.ContentStore
 import com.kacyraho.lightnovel.core.storage.SafStager
 import com.kacyraho.lightnovel.data.import.ImportCoordinator
@@ -74,13 +76,13 @@ class LibraryViewModel(
             val savedSort = settingsStore.settings.first().librarySort
             filter.value = filter.value.copy(sort = LibrarySort.fromId(savedSort))
         }
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             if (metadataTitlesRequested) return@launch
             metadataTitlesRequested = true
             val books = repository.observeBooks().first()
                 .filter { !it.local && it.titleZh.isNullOrBlank() }
             if (books.isNotEmpty()) {
-                runCatching { metadataService?.translateTitles(books) }
+                runCatchingCancellable { metadataService?.translateTitles(books) }
             }
         }
     }

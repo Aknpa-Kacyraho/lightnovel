@@ -14,10 +14,13 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -92,6 +95,7 @@ class MetadataTranslationService(
     },
 ) {
     private val titleMutex = kotlinx.coroutines.sync.Mutex()
+    private val cardsMutex = kotlinx.coroutines.sync.Mutex()
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
@@ -113,12 +117,13 @@ class MetadataTranslationService(
             listOf(title, synopsis, tags.joinToString("|")).joinToString("\n"),
         )
         val cached = store.loadBook(book.id)
-        if (cached != null && cached.metadata.titleZh.isNotBlank() &&
-            cached.metadata.synopsisZh.isNotBlank()
+        val missingSynopsis = synopsis.isNotBlank() &&
+            cached?.metadata?.synopsisZh.isNullOrBlank()
+        if (cached?.sourceHash == sourceHash &&
+            cached.promptVersion == PROMPT_VERSION &&
+            cached.metadata.titleZh.isNotBlank() &&
+            !missingSynopsis
         ) {
-            return cached.metadata
-        }
-        if (cached?.sourceHash == sourceHash && cached.metadata.titleZh.isNotBlank()) {
             return cached.metadata
         }
         val settings = settingsStore.settings.first()
@@ -222,6 +227,7 @@ class MetadataTranslationService(
         val missingSynopsis = synopsis.isNotBlank() &&
             cached?.metadata?.synopsisZh.isNullOrBlank()
         if (cached?.sourceHash == sourceHash &&
+            cached.promptVersion == PROMPT_VERSION &&
             cached.metadata.titleZh.isNotBlank() &&
             !missingSynopsis
         ) {
@@ -271,7 +277,12 @@ class MetadataTranslationService(
         return metadata
     }
 
-    suspend fun translateCards(items: List<SourceBook>): List<SourceBook> {
+    suspend fun translateCards(items: List<SourceBook>): List<SourceBook> =
+        withContext(Dispatchers.IO) {
+            cardsMutex.withLock { translateCardsLocked(items) }
+        }
+
+    private suspend fun translateCardsLocked(items: List<SourceBook>): List<SourceBook> {
         if (items.isEmpty()) return items
         val settings = settingsStore.settings.first()
         val key = apiKeyStore.load(settings.translationKeyScope())?.trim().orEmpty()

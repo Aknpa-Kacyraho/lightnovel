@@ -58,9 +58,9 @@ class TranslationService(
             tokenOut = 0,
             updatedAt = java.time.Instant.now().toString(),
         )
-        val client = clientFactory(settings.deepSeekBaseUrl, key)
-        val translator = ChapterTranslator(client, translationStore)
         val outcome = try {
+            val client = clientFactory(settings.deepSeekBaseUrl, key)
+            val translator = ChapterTranslator(client, translationStore)
             translator.translate(
                 storageDir = book.storageDir,
                 chapterIndex = chapterIndex,
@@ -133,6 +133,21 @@ class TranslationService(
         book: BookEntity,
         chapterIndex: Int,
         paragraphIndex: Int,
+    ): TranslationOutcome = try {
+        retranslateParagraphInternal(book, chapterIndex, paragraphIndex)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        TranslationOutcome.Failed(
+            "段落重译异常：${error.message?.take(120) ?: "未知错误"}",
+            false,
+        )
+    }
+
+    private suspend fun retranslateParagraphInternal(
+        book: BookEntity,
+        chapterIndex: Int,
+        paragraphIndex: Int,
     ): TranslationOutcome {
         val raw = contentStore.readRaw(book.storageDir, chapterIndex)
             ?: return TranslationOutcome.Failed("这一章没有原文文件", false)
@@ -202,6 +217,20 @@ class TranslationService(
     }
 
     suspend fun polishChapter(
+        book: BookEntity,
+        chapterIndex: Int,
+    ): TranslationOutcome = try {
+        polishChapterInternal(book, chapterIndex)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        TranslationOutcome.Failed(
+            "润色异常：${error.message?.take(120) ?: "未知错误"}",
+            false,
+        )
+    }
+
+    private suspend fun polishChapterInternal(
         book: BookEntity,
         chapterIndex: Int,
     ): TranslationOutcome {
@@ -313,6 +342,9 @@ class TranslationService(
             is TranslationOutcome.Complete -> outcome.text
             is TranslationOutcome.Partial -> outcome.text
             is TranslationOutcome.Failed -> return outcome
+        }
+        if (dao.book(book.id) == null) {
+            return TranslationOutcome.Failed("书已删除，译文未写入", false)
         }
         val sidecar = when (outcome) {
             is TranslationOutcome.Complete -> outcome.sidecar

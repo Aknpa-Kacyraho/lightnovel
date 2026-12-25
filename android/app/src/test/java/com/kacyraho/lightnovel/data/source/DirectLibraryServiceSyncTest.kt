@@ -129,6 +129,61 @@ class DirectLibraryServiceSyncTest {
         }
     }
 
+    @Test
+    fun reAddingFromShorterSourceKeepsExistingEpisodesAndChapters() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, LightnovelDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = db.libraryDao()
+            val book = BookEntity(
+                id = "fake-3",
+                storageDir = "fake-3",
+                slug = "fake-3",
+                source = "fake",
+                sourceId = "3",
+                title = "Book",
+                titleZh = null,
+                author = null,
+                tagsJson = null,
+                genre = null,
+                episodes = 3,
+                local = false,
+                createdAt = null,
+                legacyJson = null,
+            )
+            dao.upsertBooks(listOf(book))
+            dao.upsertChapters(
+                listOf(
+                    chapter(book.id, 1, "complete", "raw/0001.txt", "zh/0001.txt"),
+                    chapter(book.id, 2, "complete", "raw/0002.txt", "zh/0002.txt"),
+                    chapter(book.id, 3, "complete", "raw/0003.txt", "zh/0003.txt"),
+                ),
+            )
+            val source = FakeSource(
+                listOf(
+                    SourceChapterRef("1", "第一章"),
+                    SourceChapterRef("2", "第二章"),
+                ),
+            )
+            val store = FileContentStore(tmp.newFolder("d3").toPath())
+            val service = DirectLibraryService(listOf(source), dao, db, store)
+
+            val entity = service.addToShelf(SourceBook(provider = "fake", id = "3", title = "Book"))
+
+            assertEquals(3, entity.episodes)
+            assertEquals(3, dao.book(book.id)?.episodes)
+            val rows = dao.chapters(book.id)
+            assertEquals(listOf(1, 2, 3), rows.map { it.idx })
+            assertEquals("complete", rows[2].status)
+            assertEquals("raw/0003.txt", rows[2].rawPath)
+            assertEquals("第 3 话", rows[2].title)
+        } finally {
+            db.close()
+        }
+    }
+
     private fun chapter(
         bookId: String,
         idx: Int,

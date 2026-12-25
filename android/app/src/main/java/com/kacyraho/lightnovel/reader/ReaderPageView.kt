@@ -51,7 +51,7 @@ class ReaderPageView(context: Context) : View(context) {
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (onEntityClick == null) return super.onTouchEvent(event)
+        if (onEntityClick == null && onCenterTap == null) return super.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = event.x

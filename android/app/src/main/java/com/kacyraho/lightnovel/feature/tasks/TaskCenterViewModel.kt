@@ -10,6 +10,7 @@ import com.kacyraho.lightnovel.data.translation.ReadingTranslationQueueState
 import com.kacyraho.lightnovel.data.translation.TranslationService
 import com.kacyraho.lightnovel.data.translation.TranslationTaskRegistry
 import com.kacyraho.lightnovel.data.translation.TranslationTaskSnapshot
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -126,7 +127,7 @@ class TaskCenterViewModel(
     }
 
     fun cancel(task: ChapterTaskRow) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             taskRegistry.cancel(task.bookId, task.idx)
             val book = dao.book(task.bookId) ?: return@launch
             translationService.markCancelled(book, task.idx)
