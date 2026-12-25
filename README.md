@@ -5,7 +5,7 @@
 `main` 现在只维护 Kotlin + Jetpack Compose 原生客户端。旧 Web/Python 实现不再参与构建、测试或发布，最终源码仅保留在远端只读归档分支：
 
 - 归档分支：<https://github.com/Aknpa-Kacyraho/lightnovel/tree/archive/web>
-- 当前发布：[v1.9.6](https://github.com/Aknpa-Kacyraho/lightnovel/releases/tag/v1.9.6)
+- 当前发布：[v1.10.0](https://github.com/Aknpa-Kacyraho/lightnovel/releases/tag/v1.10.0)
 - 变更记录：[android/CHANGELOG.md](android/CHANGELOG.md)
 
 ## 当前版本

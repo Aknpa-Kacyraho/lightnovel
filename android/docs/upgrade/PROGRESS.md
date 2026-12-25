@@ -41,7 +41,7 @@
 | Round 31 | 1.9.4（68） | 章节元数据、目录一致性、重试与状态同步 | ✅ | ✅ | ✅ [v1.9.4](https://github.com/Aknpa-Kacyraho/lightnovel/releases/tag/v1.9.4) |
 | Round 32 | 1.9.5（69） | 进度锚点、译文保护、身份合并、旧备份目录 | ✅ | ✅ | ✅ [v1.9.5](https://github.com/Aknpa-Kacyraho/lightnovel/releases/tag/v1.9.5) |
 | Round 33 | 1.9.6（70） | 目录同步、失败原因、任务进度、链接语义 | ✅ | ✅ | ✅ [v1.9.6](https://github.com/Aknpa-Kacyraho/lightnovel/releases/tag/v1.9.6) |
-| Round 34 | 1.10.0（71） | 全面自检：Snackbar、沉浸点击、稀疏章节、翻译状态与主线程 IO | ✅ | ✅ | ⏳ |
+| Round 34 | 1.10.0（71） | 全面自检：Snackbar、沉浸点击、稀疏章节、翻译状态与主线程 IO | ✅ | ✅ | ✅ [v1.10.0](https://github.com/Aknpa-Kacyraho/lightnovel/releases/tag/v1.10.0) |
 
 ## 约束
 
@@ -291,7 +291,7 @@ cd android
   - 人物名改为 LinkAnnotation 链接语义；目录/发现弹层 20dp。
 - 验证：364 tests / 0 failures / 1 skipped；lint 0 errors / 离线 16 warnings（联网基线 22）；DB v6。
 
-## Round 34（待发布）
+## Round 34（已发布）
 
 - 指南：`round-34/`；自检：`round-34/SELF-REVIEW.md`；审美讨论：`round-34/gpt-aesthetic-*`
 - 版本：1.10.0 / 71（无 DB schema 变更，保持 v6）
@@ -305,6 +305,8 @@ cd android
   - 队列暂停/恢复不丢目标、跳过目标重入队；卡片并发翻译只请求一次；摘要随源刷新。
   - 共享 OkHttpClient；文件 IO/标签计算移出主线程；Base URL 输入不重复解密 Keystore。
   - 备份导入只升级章节状态并补路径；本地导入失败清理目录；SafStager 清理半成品。
+- 验证：364 tests / 0 failures / 1 skipped；lint 0 errors / 离线 16 warnings；签名 APK 11,471,452 字节，
+  SHA-256 `8749a99f077aa40d86c47a7e7e8d4be3a6a2a3af176e5f98bcdb4b3419c82707`。
 
 ## Bug 审计（1.9.x，2026-11-22）
 

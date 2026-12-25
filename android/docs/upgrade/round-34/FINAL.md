@@ -58,7 +58,7 @@
 - [x] `versionCode = 71`，`versionName = "1.10.0"`。
 - [x] `CHANGELOG.md`、`README.md`、`04-final.md` §8.1、`PROGRESS.md`。
 - [x] `round-34/` 文档与 GPT 审美讨论记录。
-- [ ] tag `v1.10.0` + push + Release（待授权/网络可用）。
+- [x] tag `v1.10.0` + push + CI artifact + Release `lightnovel-1.10.0-release.apk`。
 
 ## 3. 非目标
 
@@ -77,7 +77,7 @@
 | AndroidTest | `compileDebugAndroidTestKotlin` 成功 |
 | 数据 | DB v6；备份导入、删除 guard、本地导入回滚有测试 |
 | 视觉 | 非阅读器 Sheet/圆角不变；无新增硬编码颜色/字号；真机视觉未验证 |
-| 发布 | 本轮暂未提交/推送/发版，等待明确授权 |
+| 发布 | 已推送 tag `v1.10.0`；签名 Release 成功并创建 Release 资产 `lightnovel-1.10.0-release.apk` |
 
 ## 5. 回滚
 
