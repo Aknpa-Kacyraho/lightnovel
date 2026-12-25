@@ -1,82 +1,84 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # Lightnovel / Ka小说家
 
-本地优先的日文轻小说翻译与阅读 Android App。
+A local-first Android app for translating and reading Japanese light novels.
 
-`main` 现在只维护 Kotlin + Jetpack Compose 原生客户端。旧 Web/Python 实现不再参与构建、测试或发布，最终源码仅保留在远端只读归档分支：
+`main` now only maintains the Kotlin + Jetpack Compose native client. The legacy Web/Python implementation no longer participates in builds, tests, or releases; its final source code is kept only in the remote read-only archive branch:
 
-- 归档分支：<https://github.com/Aknpa-Kacyraho/lightnovel/tree/archive/web>
-- 当前发布：[v1.10.0](https://github.com/Aknpa-Kacyraho/lightnovel/releases/tag/v1.10.0)
-- 变更记录：[android/CHANGELOG.md](android/CHANGELOG.md)
+- Archive branch: <https://github.com/Aknpa-Kacyraho/lightnovel/tree/archive/web>
+- Current release: [v1.10.0](https://github.com/Aknpa-Kacyraho/lightnovel/releases/tag/v1.10.0)
+- Changelog: [android/CHANGELOG.md](android/CHANGELOG.md)
 
-## 当前版本
+## Current Version
 
-Android **1.10.0**（versionCode 71）：
+Android **1.10.0** (versionCode 71):
 
-- 书架、发现、任务、设置四个一级入口。
-- 本地 TXT / EPUB 导入，Kakuyomu 与成为小说家吧搜索和下载。
-- DeepSeek 与通用 OpenAI-compatible 翻译端点，支持模型校准、预算和后台任务。
-- 阅读器支持字号、纸色、翻页手势、朗读、术语标注、查询模式与世界线。
-- 每本书独立保存术语、人物、章节梗概、事实知识、译文版本与阅读进度。
-- 备份导出、备份导入、旧 Python 备份兼容和可验证恢复。
-- 在线书打开目录时自动同步源站新章节，只补缺失、不动已有进度与译文。
-- 任务中心显示翻译失败原因与章内段落进度，重启后原因仍保留。
-- Release APK 使用独立证书签名；签名私钥与密码不进入仓库。
-- 任务页忽略可撤销；阅读器补齐页码无障碍描述。
-- 空书架只有「去发现」一个主按钮；备份提醒直达设置的数据分组；
-  阅读器菜单按阅读 / 翻译 / 资料 / 世界线分组。
-- 平板/横屏正文限宽 680dp；大字体下动作行自动换行；翻译前显示当前章字数。
-- 阅读纸色支持跟随系统；未翻译章节不再常驻提示；夜间正文更柔和。
-- 深色模式次要文字与标签降噪，卡片描边减淡。
-- 单击正文切换沉浸；底栏与继续阅读卡有阅读进度线。
-- 本地导入按内容去重；书架支持按标题 / 最近阅读 / 最近添加排序。
-- 单段重译不再误报过期；翻译确认显示费用区间；可重试失败自动再试一次。
-- 已移出的书可「删除本地数据」，删除前停止后台任务。
-- 阅读器支持添加书签、查看书签列表并回到原段落。
-- 阅读器支持书内搜索：结果带上下文，同章定位到段落。
-- 阅读器可调排版（字号/行距/边距/段距），翻页进度可拖动。
-- 沉浸阅读隐藏系统栏；阅读页常驻控件更精简。
-- 术语表可搜索；覆盖与删除都有提示。
-- 书架筛选收敛为 4 个控件；阅读器「更多」改为可滚动底部 Sheet。
-- 修复滚动/翻页模式进度错位、滚动书签位置错误与跳转不滚动。
-- 修复快速切换语言模式的内容错乱；跨章书签/搜索自动定位到段落。
-- 修复退出丢最后一页、书架筛选闪烁与书名翻译重复请求。
-- 翻译异常不再卡在「翻译中」；重译本段保留原排版；不可重试错误立即失败。
-- 手动翻译优先于自动预译；重复任务不计失败；暂停立即停止。
-- 术语过期只在术语真变时提示；翻译中改术语仍会提示；简介可补翻。
-- 重复导入备份不再覆盖书名、标签、章节信息与阅读进度；只补缺失内容。
-- 单段重译不再掩盖整章术语过期；EPUB 导入清理注音；备份跳过旧目录。
-- 滚动书签不再跳回旧页；跨模式位置一致；恢复备份后本地导入去重仍有效。
-- 批量重试不受筛选影响；搜索加载状态正确；世界线失败回滚知识。
-- 取消翻译/搜索/世界线后，后台请求不再继续写摘要、人物、知识或缓存。
-- 统一中文排版与五档圆角；卡片描边减淡，页面更安静。
-- 书架改为书单；封面统一 2:3；设置分组去掉描边卡片。
-- 夜间纸色更柔和；纸白/护眼更暖；阅读器警告条与 Sheet 圆角统一。
-- 导入旧备份不再把本机进度清零；导出失败不留半成品；取消翻译后状态恢复。
-- `.txt` 的 EPUB 按文件头识别；单引号 spine 顺序正确；下载取消可穿透。
-- 书签随备份恢复；未下载的书不再消失；坏 sidecar 不再导致润色崩溃。
-- 未译全章节可真正重试；滚动搜索/书签/模式切换不再偏移。
-- 章节元数据随备份恢复；重试对应原操作；设置页与阅读器同步。
-- 已移出空态准确；预览加书错误可见；目录选章后返回不再经过旧阅读器。
-- 非连续章节号的进度不再被重置；完整译文不会被部分重译降级。
-- 同文件不同 id 的备份合并到现有书；旧备份目录按话数补齐；润色后缓存失效。
-- 修复操作提示被提前清掉看不到；发现页「查看」可正常打开新书。
-- 修复翻页模式单击正文无法进入/退出沉浸；长章节支持分块朗读。
-- 章节编号不连续时上一章/下一章按真实相邻章节跳转；页码改显示章节位置。
-- 阅读器底栏改为两行信息层级，原文/译文类型移到顶部；作者名降低主色存在感。
-- 翻译失败保留真实原因；润色/单段重译/端点异常不再卡在「正在翻译」。
-- 翻译中删书不再写入孤儿文件；中断任务重启后显示可重试原因。
-- 翻译排队支持暂停恢复不丢目标；元数据卡片并发只请求一次；摘要随源变化刷新。
-- 进度条与可点作者名达到 44dp 触控；设置输入 Base URL 不再每字解密 Keystore。
-- 文件 IO 与标签计算移出主线程；备份导入只升级章节状态不降级；本地导入失败清理文件。
+- Four top-level entry points: bookshelf, discover, tasks, and settings.
+- Local TXT / EPUB import, plus Kakuyomu and Shōsetsuka ni Narō search and download.
+- DeepSeek and generic OpenAI-compatible translation endpoints, with model calibration, budgets, and background tasks.
+- The reader supports font size, paper color, page-turn gestures, read-aloud, terminology annotations, query mode, and worldlines.
+- Each book independently stores terminology, characters, chapter summaries, factual knowledge, translation versions, and reading progress.
+- Backup export, backup import, compatibility with legacy Python backups, and verifiable restore.
+- Opening the table of contents of an online book automatically syncs new chapters from the source site, adding only missing chapters without touching existing progress or translations.
+- The task center shows translation failure reasons and paragraph progress within a chapter; reasons persist after restart.
+- Release APKs are signed with a dedicated certificate; the signing private key and password never enter the repository.
+- Undo is ignored on the task page; the reader adds accessibility descriptions for page numbers.
+- The empty bookshelf has only one primary button, "Go to Discover"; backup reminders jump directly to the Data group in Settings;
+  reader menus are grouped into Reading / Translation / Reference / Worldlines.
+- Tablet/landscape body text is limited to 680dp wide; action rows wrap automatically under large fonts; the current chapter's word count is shown before translation.
+- Reader paper color can follow the system; untranslated chapters no longer show a permanent notice; night-time body text is softer.
+- Dark mode secondary text and labels are toned down, and card borders are lighter.
+- Single-tap on the body toggles immersive mode; the bottom bar and continue-reading card have reading progress lines.
+- Local imports are deduplicated by content; the bookshelf supports sorting by title / recently read / recently added.
+- Re-translating a single paragraph no longer falsely reports it as stale; translation confirmation shows a cost range; retryable failures are automatically retried once more.
+- Removed books can have their local data deleted; background tasks are stopped before deletion.
+- The reader supports adding bookmarks, viewing the bookmark list, and returning to the original paragraph.
+- The reader supports in-book search: results include context and navigate to the paragraph within the same chapter.
+- The reader offers adjustable typography (font size / line spacing / margins / paragraph spacing), and page-turn progress can be dragged.
+- Immersive reading hides system bars; persistent controls on the reading page are more minimal.
+- The glossary is searchable; both overrides and deletions show notices.
+- Bookshelf filters are consolidated into 4 controls; the reader's "More" is now a scrollable bottom sheet.
+- Fixed misaligned progress in scroll/page-turn modes, incorrect bookmark positions in scroll mode, and jumps that did not scroll.
+- Fixed content corruption when quickly switching language modes; cross-chapter bookmarks/search now automatically locate the paragraph.
+- Fixed losing the last page on exit, bookshelf filter flickering, and duplicate translation requests for book titles.
+- Translation errors no longer get stuck in "Translating"; re-translating a paragraph preserves its original formatting; non-retryable errors fail immediately.
+- Manual translation takes priority over automatic pre-translation; duplicate tasks do not count as failures; pausing stops immediately.
+- Glossary staleness is only reported when a term actually changes; editing terms during translation still triggers a notice; synopses can be re-translated.
+- Re-importing backups no longer overwrites book titles, tags, chapter info, or reading progress; only missing content is added.
+- Re-translating a single paragraph no longer masks chapter-wide glossary staleness; EPUB import cleans up furigana; backups skip legacy directories.
+- Scroll-mode bookmarks no longer jump back to old pages; positions stay consistent across modes; local import deduplication still works after restoring a backup.
+- Batch retry is unaffected by filters; the search loading state is correct; failed worldline updates roll back knowledge.
+- After canceling translation/search/worldline generation, background requests no longer continue writing summaries, characters, knowledge, or cache.
+- Unified Chinese typography and five levels of rounded corners; lighter card borders for a quieter interface.
+- The bookshelf is now a reading list; covers are standardized to 2:3; outlined cards are removed from Settings groups.
+- Softer night paper color; warmer paper-white/eye-care colors; unified reader warning bar and sheet corner radii.
+- Importing old backups no longer zeroes local progress; export failures leave no partial files; state recovers after canceling translation.
+- EPUBs with a `.txt` extension are identified by file header; single-quote spine order is correct; download cancellation propagates through.
+- Bookmarks are restored with backups; undownloaded books no longer disappear; bad sidecars no longer crash polishing.
+- Completely untranslated chapters can be retried for real; scroll search/bookmarks/mode switching no longer drift.
+- Chapter metadata is restored with backups; retries correspond to the original operation; Settings and the reader stay in sync.
+- The empty state for removed books is accurate; errors adding books from preview are visible; after selecting a chapter from the table of contents and returning, navigation no longer passes through the old reader.
+- Progress for non-contiguous chapter numbers is no longer reset; complete translations are not downgraded by partial re-translation.
+- Backups of the same file with different ids merge into the existing book; legacy backup directories are filled in by chapter count; cache is invalidated after polishing.
+- Fixed operation notices being cleared early and becoming invisible; "View" on the Discover page now opens new books properly.
+- Fixed being unable to enter/exit immersive mode by tapping the body in page-turn mode; long chapters support chunked read-aloud.
+- When chapter numbers are non-contiguous, previous/next chapter jumps to the actual adjacent chapter; page numbers now show chapter position.
+- The reader bottom bar now uses a two-row information hierarchy, with source/translation type moved to the top; author names are less prominent in the primary color.
+- Translation failures retain the real reason; polishing/single-paragraph re-translation/endpoint errors no longer get stuck in "Translating".
+- Deleting a book during translation no longer leaves orphan files; interrupted tasks show a retryable reason after restart.
+- The translation queue supports pause and resume without losing targets; metadata cards make only one concurrent request; summaries refresh when the source changes.
+- Progress bars and tappable author names reach 44dp touch targets; typing a Base URL in Settings no longer decrypts Keystore on every keystroke.
+- File IO and tag computation moved off the main thread; backup import only upgrades chapter state and never downgrades it; failed local imports clean up files.
 
-## 环境要求
+## Requirements
 
 - JDK 17
 - Android SDK 36
 - minSdk 26
-- Windows、Linux 或 macOS
+- Windows, Linux, or macOS
 
-Windows 首次构建建议先设置 UTF-8：
+On Windows, setting UTF-8 first is recommended for the first build:
 
 ```powershell
 chcp 65001 | Out-Null
@@ -84,73 +86,73 @@ $env:ANDROID_HOME="D:\Android\Sdk"
 $env:ANDROID_SDK_ROOT="D:\Android\Sdk"
 ```
 
-## 构建与验证
+## Build and Verification
 
 ```powershell
 cd android
 .\gradlew.bat --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-Debug APK：
+Debug APK:
 
 ```text
 android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-安装：
+Install:
 
 ```powershell
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Linux/macOS 使用 `./gradlew`。CI 在 `ubuntu-latest` 执行 JVM 测试、lint 和 debug 构建；标签构建额外执行签名 Release 与证书验证。
+On Linux/macOS, use `./gradlew`. CI runs JVM tests, lint, and the debug build on `ubuntu-latest`; tag builds additionally run signed Release builds and certificate verification.
 
-## 翻译端点
+## Translation Endpoints
 
-设置页提供 DeepSeek、OpenAI、OpenRouter、硅基流动、Moonshot、Gemini 兼容入口，也支持 Ollama / LM Studio 和 one-api 等自建网关。
+The Settings page provides entry points for DeepSeek, OpenAI, OpenRouter, SiliconFlow, Moonshot, and Gemini-compatible services, and also supports self-hosted gateways such as Ollama / LM Studio and one-api.
 
-首次保存新端点或模型时，App 会使用内置日文样章校准：
+On first saving a new endpoint or model, the app calibrates using a built-in Japanese sample chapter:
 
-1. 判断适合编号批量还是整块翻译；
-2. 从大到小测量稳定块大小；
-3. 校验段落、编号、对白和中文比例；
-4. 保存端点与模型专属配置。
+1. Determine whether numbered batching or whole-block translation is suitable;
+2. Measure the stable block size from largest to smallest;
+3. Validate paragraphs, numbering, dialogue, and Chinese ratio;
+4. Save endpoint- and model-specific configuration.
 
-校准只发送内置样章，会消耗少量 token。API Key 只保存在 Android Keystore。
+Calibration only sends the built-in sample chapter and consumes a small number of tokens. API keys are only stored in the Android Keystore.
 
-## 阅读与故事记忆
+## Reading and Story Memory
 
-- 每本书有独立的 `story.json`，保存术语、人物卡、章节梗概、风格与本书经验。
-- 翻译只注入本段实际出现的术语、相关人物、前情和上一块译文尾部。
-- 查询模式按当前阅读锚点过滤事实，不提前展示后文剧透。
-- 世界线分支独立存储，不覆盖原书正文。
-- 阅读器润色只修改表达；段落数、对白数和锁定译名校验失败时保留原译。
+- Each book has an independent `story.json` that stores terminology, character cards, chapter summaries, style, and book-specific experience.
+- Translation only injects terms that actually appear in the current paragraph, relevant characters, prior context, and the tail of the previous block's translation.
+- Query mode filters facts against the current reading anchor, so later spoilers are not shown ahead of time.
+- Worldline branches are stored independently and do not overwrite the original book text.
+- Reader polishing only changes expression; if validation of paragraph count, dialogue count, and locked translations fails, the original translation is kept.
 
-## 数据与隐私
+## Data and Privacy
 
-以下内容不进入 Git 或发布 APK：
+The following content does not enter Git or release APKs:
 
-- 用户书籍、原文、译文、阅读进度、收藏和备份。
-- 术语表、人物卡、知识库、世界线和个人画像。
-- API Key、签名私钥、密码、Token、日志和构建产物。
+- User books, source text, translations, reading progress, favorites, and backups.
+- Glossaries, character cards, knowledge bases, worldlines, and personal profiles.
+- API keys, signing private keys, passwords, tokens, logs, and build artifacts.
 
-书籍和备份默认只保存在设备本机；应用不提供云端账号同步。
+Books and backups are stored only on the device by default; the app does not provide cloud account sync.
 
-## 目录
+## Layout
 
 ```text
-android/           Android App、测试、设计文档与发布说明
-.github/           Android CI 与签名 Release 工作流
-CONTEXT.md         Android 领域模型与术语
-AGENTS.md          Android-only 开发约束
-LICENSE            主许可证
-NOTICE             版权与项目声明
+android/           Android app, tests, design docs, and release notes
+.github/           Android CI and signed Release workflows
+CONTEXT.md         Android domain model and terminology
+AGENTS.md          Android-only development constraints
+LICENSE            Main license
+NOTICE             Copyright and project notices
 ```
 
-## 许可
+## License
 
-GNU Affero General Public License v3.0 or later（AGPL-3.0-or-later）。
+GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later).
 
-你可以商用、修改和分发；但分发修改版，或将它作为网络服务提供给他人使用时，必须按 AGPL 提供完整对应源码。
+You may use it commercially, modify it, and distribute it; however, if you distribute a modified version or make it available to others as a network service, you must provide the complete corresponding source code under the AGPL.
 
-`0.9.5` 及更早的 Android 版本按 Apache-2.0 发布；既有授权不可撤销。
+`0.9.5` and earlier Android versions were released under Apache-2.0; existing grants cannot be revoked.
